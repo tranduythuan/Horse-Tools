@@ -15,7 +15,7 @@ function horsetools_debug_options_page() {
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-terminal-2"></i> <?php _e('DEBUG', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-terminal-2"></i> <?php _e('DEBUG', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">

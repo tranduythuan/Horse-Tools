@@ -124,12 +124,24 @@ function horsetools_2fa_trust_secret( $user_id ) {
 	return $u ? hash_hmac( 'sha256', 'trust|' . $u->user_pass, wp_salt( 'auth' ) ) : '';
 }
 function horsetools_2fa_trust_device( $user_id ) {
+	if ( headers_sent() ) { return; }
 	$exp = time() + 30 * DAY_IN_SECONDS;
 	$val = $user_id . '|' . $exp . '|' . horsetools_2fa_sign( '2fa-trust|' . $user_id . '|' . $exp . '|' . horsetools_2fa_trust_secret( $user_id ) );
-	setcookie( 'horsetools_2fa_trust', $val, $exp, defined( 'COOKIEPATH' ) ? COOKIEPATH : '/', defined( 'COOKIE_DOMAIN' ) ? COOKIE_DOMAIN : '', is_ssl(), true );
+	setcookie(
+		'horsetools_2fa_trust',
+		$val,
+		array(
+			'expires'  => $exp,
+			'path'     => ( defined( 'COOKIEPATH' ) && COOKIEPATH ) ? COOKIEPATH : '/',
+			'domain'   => defined( 'COOKIE_DOMAIN' ) ? COOKIE_DOMAIN : '',
+			'secure'   => is_ssl(),
+			'httponly' => true,
+			'samesite' => 'Lax',
+		)
+	);
 }
 function horsetools_2fa_device_trusted( $user_id ) {
-	if ( empty( $_COOKIE['horsetools_2fa_trust'] ) ) { return false; }
+	if ( empty( $_COOKIE['horsetools_2fa_trust'] ) || ! is_string( $_COOKIE['horsetools_2fa_trust'] ) ) { return false; }
 	$p = explode( '|', sanitize_text_field( wp_unslash( $_COOKIE['horsetools_2fa_trust'] ) ) );
 	if ( 3 !== count( $p ) || (int) $p[0] !== (int) $user_id || (int) $p[1] < time() ) { return false; }
 	return hash_equals( horsetools_2fa_sign( '2fa-trust|' . $p[0] . '|' . $p[1] . '|' . horsetools_2fa_trust_secret( $user_id ) ), $p[2] );
@@ -148,6 +160,7 @@ function horsetools_2fa_tg_available( $user_id ) {
 	global $horsetools_options;
 	return ! empty( $horsetools_options['scuri-2fa-tg'] )
 		&& ! empty( $horsetools_options['woo-tele11'] )
+		&& is_scalar( $horsetools_options['woo-tele11'] )
 		&& '' !== (string) get_user_meta( $user_id, '_horsetools_2fa_tg_chat', true );
 }
 function horsetools_2fa_send_recovery( $user, $channel ) {
@@ -160,14 +173,18 @@ function horsetools_2fa_send_recovery( $user, $channel ) {
 	global $horsetools_options;
 	// One shared bot for the whole site, but each user's OWN chat ID — so a
 	// recovery code always goes to that user's Telegram, never pooled to the admin.
-	$token  = ! empty( $horsetools_options['woo-tele11'] ) ? $horsetools_options['woo-tele11'] : '';
+	$token  = ( ! empty( $horsetools_options['woo-tele11'] ) && is_scalar( $horsetools_options['woo-tele11'] ) ) ? (string) $horsetools_options['woo-tele11'] : '';
 	$chatid = (string) get_user_meta( $user->ID, '_horsetools_2fa_tg_chat', true );
 	if ( '' === $token || '' === $chatid ) { return false; }
 	$r = wp_remote_post( 'https://api.telegram.org/bot' . rawurlencode( $token ) . '/sendMessage', array(
 		'timeout' => 8,
 		'body'    => array( 'chat_id' => $chatid, 'text' => $msg ),
 	) );
-	return ! is_wp_error( $r );
+	if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
+		return false;
+	}
+	$body = json_decode( (string) wp_remote_retrieve_body( $r ), true );
+	return is_array( $body ) && ! empty( $body['ok'] );
 }
 function horsetools_2fa_use_recovery( $user_id, $code ) {
 	$hash = get_transient( 'horsetools_2fa_rec_' . $user_id );
@@ -237,7 +254,7 @@ function horsetools_2fa_tg_match_chat( array $updates, $code ) {
 			continue;
 		}
 		$m = isset( $u['message'] ) ? $u['message'] : ( isset( $u['channel_post'] ) ? $u['channel_post'] : null );
-		if ( ! is_array( $m ) || empty( $m['chat']['id'] ) || ! isset( $m['text'] ) ) {
+		if ( ! is_array( $m ) || empty( $m['chat']['id'] ) || ! is_scalar( $m['chat']['id'] ) || ! isset( $m['text'] ) || ! is_scalar( $m['text'] ) ) {
 			continue;
 		}
 		if ( false !== stripos( (string) $m['text'], $code ) ) {
@@ -249,8 +266,12 @@ function horsetools_2fa_tg_match_chat( array $updates, $code ) {
 
 add_action( 'wp_ajax_horsetools_2fa_getchat', 'horsetools_2fa_getchat_ajax' );
 function horsetools_2fa_getchat_ajax() {
-	if ( ! is_user_logged_in() ) { wp_send_json_error( array( 'msg' => esc_html__( 'Not allowed.', 'horse-tools' ) ) ); }
-	check_ajax_referer( 'horsetools_2fa_getchat', 'nonce' );
+	if ( ! is_user_logged_in() ) {
+		wp_send_json_error( array( 'msg' => esc_html__( 'Not allowed.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! check_ajax_referer( 'horsetools_2fa_getchat', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => esc_html__( 'Security check failed. Reload the page and try again.', 'horse-tools' ) ), 403 );
+	}
 	global $horsetools_options;
 
 	$user_id = get_current_user_id();
@@ -259,14 +280,15 @@ function horsetools_2fa_getchat_ajax() {
 		wp_send_json_error( array( 'msg' => esc_html__( 'Your pairing code has expired. Reload this page to get a new one.', 'horse-tools' ) ) );
 	}
 
-	$token = ! empty( $horsetools_options['woo-tele11'] ) ? $horsetools_options['woo-tele11'] : '';
+	$token = ( ! empty( $horsetools_options['woo-tele11'] ) && is_scalar( $horsetools_options['woo-tele11'] ) ) ? (string) $horsetools_options['woo-tele11'] : '';
 	if ( '' === $token ) { wp_send_json_error( array( 'msg' => esc_html__( 'No Telegram bot token is set yet (WooCommerce module).', 'horse-tools' ) ) ); }
 	$r = wp_remote_get( 'https://api.telegram.org/bot' . rawurlencode( $token ) . '/getUpdates', array( 'timeout' => 8 ) );
 	if ( is_wp_error( $r ) ) { wp_send_json_error( array( 'msg' => $r->get_error_message() ) ); }
 	$body = json_decode( wp_remote_retrieve_body( $r ), true );
 	if ( empty( $body['ok'] ) ) { wp_send_json_error( array( 'msg' => esc_html__( 'Telegram returned no updates (the bot may use a webhook, or the token is wrong).', 'horse-tools' ) ) ); }
 
-	$chat_id = horsetools_2fa_tg_match_chat( (array) $body['result'], $code );
+	$updates = ( isset( $body['result'] ) && is_array( $body['result'] ) ) ? $body['result'] : array();
+	$chat_id = horsetools_2fa_tg_match_chat( $updates, $code );
 	if ( '' !== $chat_id ) {
 		// Spend it: a code that has done its job should not still work.
 		delete_transient( 'horsetools_2fa_pair_' . $user_id );
@@ -284,7 +306,7 @@ function horsetools_2fa_getchat_ajax() {
 // Cached per token so we don't hit Telegram on every profile load.
 function horsetools_2fa_bot_username() {
 	global $horsetools_options;
-	$token = ! empty( $horsetools_options['woo-tele11'] ) ? $horsetools_options['woo-tele11'] : '';
+	$token = ( ! empty( $horsetools_options['woo-tele11'] ) && is_scalar( $horsetools_options['woo-tele11'] ) ) ? (string) $horsetools_options['woo-tele11'] : '';
 	if ( '' === $token ) { return ''; }
 	$key = 'horsetools_2fa_botuser_' . md5( $token );
 	$u   = get_transient( $key );
@@ -374,7 +396,7 @@ function horsetools_2fa_profile( $user ) {
 	// Telegram recovery needs BOTH the site bot token AND this user's chat ID.
 	if ( $tg_on ) {
 		echo '<p style="margin:10px 0 2px"><strong>' . esc_html__( 'By Telegram', 'horse-tools' ) . '</strong></p>';
-		if ( empty( $horsetools_options['woo-tele11'] ) ) {
+		if ( empty( $horsetools_options['woo-tele11'] ) || ! is_scalar( $horsetools_options['woo-tele11'] ) ) {
 			// The admin switched Telegram recovery ON but never set a bot token,
 			// so no code can be sent. Warn — and point admins to the out-of-the-
 			// way place the token lives (the WooCommerce module), which a user
@@ -384,7 +406,7 @@ function horsetools_2fa_profile( $user ) {
 					. sprintf(
 						/* translators: %s: link to the settings location */
 						esc_html__( 'Telegram recovery is turned on but this site has no bot token yet, so no code can be sent. Add a bot token under %s, then reload this page.', 'horse-tools' ),
-						'<a href="' . esc_url( admin_url( 'admin.php?page=horsetools-options' ) ) . '"><strong>' . esc_html__( 'Settings → WooCommerce → “Configure order notifications to be sent to Telegram”', 'horse-tools' ) . '</strong></a>'
+						'<a href="' . esc_url( admin_url( 'admin.php?page=horsetools-customers-options#cu-tab2' ) ) . '"><strong>' . esc_html__( 'Settings → WooCommerce → “Configure order notifications to be sent to Telegram”', 'horse-tools' ) . '</strong></a>'
 					) . '</p>';
 			} else {
 				echo '<p class="description" style="margin-top:0">' . esc_html__( 'Telegram recovery isn’t fully set up on this site yet — ask the site admin, or just use email or a backup code instead.', 'horse-tools' ) . '</p>';
@@ -409,17 +431,18 @@ function horsetools_2fa_profile( $user ) {
 			<script>
 			document.addEventListener('DOMContentLoaded',function(){
 				var b=document.getElementById('ht-2fa-getchat'); if(!b){return;}
+				var errText=<?php echo wp_json_encode( __( 'Error', 'horse-tools' ) ); ?>;
 				b.addEventListener('click',function(){
 					var msg=document.getElementById('ht-2fa-getchat-msg'), inp=document.getElementById('ht-2fa-tgchat');
 					msg.textContent=<?php echo wp_json_encode( __( 'Checking…', 'horse-tools' ) ); ?>; b.disabled=true;
 					fetch(ajaxurl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'horsetools_2fa_getchat',nonce:b.dataset.nonce})})
 					.then(function(r){return r.json();}).then(function(res){
 						b.disabled=false;
-						if(!res.success){ msg.textContent=(res.data&&res.data.msg)||'Error'; return; }
+						if(!res||!res.success){ msg.textContent=(res&&res.data&&res.data.msg)||errText; return; }
 						// One chat, the user's own — fill it in and say so.
 						inp.value=res.data.id;
 						msg.textContent='✓ '+res.data.id+' — '+<?php echo wp_json_encode( __( 'remember to press “Update profile”.', 'horse-tools' ) ); ?>;
-					}).catch(function(){ b.disabled=false; msg.textContent='Error'; });
+					}).catch(function(){ b.disabled=false; msg.textContent=errText; });
 				});
 			});
 			</script>
@@ -434,21 +457,23 @@ function horsetools_2fa_profile_save( $user_id ) {
 	// An admin turning OFF another user's 2FA (the only cross-account action).
 	if ( get_current_user_id() !== (int) $user_id ) {
 		if ( current_user_can( 'edit_users' ) && ! empty( $_POST['horsetools_2fa_admin_reset'] )
-			&& isset( $_POST['horsetools_2fa_admin_nonce'] )
+			&& isset( $_POST['horsetools_2fa_admin_nonce'] ) && is_string( $_POST['horsetools_2fa_admin_nonce'] )
 			&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_admin_nonce'] ) ), 'horsetools_2fa_admin_' . $user_id ) ) {
 			delete_user_meta( $user_id, '_horsetools_2fa_enabled' );
 			delete_user_meta( $user_id, '_horsetools_2fa_secret' );
 			delete_user_meta( $user_id, '_horsetools_2fa_backup' );
+			delete_user_meta( $user_id, '_horsetools_2fa_pending' );
+			delete_transient( 'horsetools_2fa_fail_' . (int) $user_id );
 		}
 		return;
 	}
-	if ( ! isset( $_POST['horsetools_2fa_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_nonce'] ) ), 'horsetools_2fa_' . $user_id ) ) {
+	if ( ! isset( $_POST['horsetools_2fa_nonce'] ) || ! is_string( $_POST['horsetools_2fa_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_nonce'] ) ), 'horsetools_2fa_' . $user_id ) ) {
 		return;
 	}
 	// Save the user's own Telegram chat ID (numeric, may be negative for groups).
-	if ( isset( $_POST['horsetools_2fa_tg_chat'] ) ) {
-		$tg = preg_replace( '/[^0-9-]/', '', sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_tg_chat'] ) ) );
-		if ( '' === $tg ) { delete_user_meta( $user_id, '_horsetools_2fa_tg_chat' ); }
+	if ( isset( $_POST['horsetools_2fa_tg_chat'] ) && is_string( $_POST['horsetools_2fa_tg_chat'] ) ) {
+		$tg = trim( sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_tg_chat'] ) ) );
+		if ( '' === $tg || ! preg_match( '/^-?\d+$/', $tg ) ) { delete_user_meta( $user_id, '_horsetools_2fa_tg_chat' ); }
 		else { update_user_meta( $user_id, '_horsetools_2fa_tg_chat', $tg ); }
 	}
 	if ( horsetools_2fa_enabled( $user_id ) ) {
@@ -456,11 +481,13 @@ function horsetools_2fa_profile_save( $user_id ) {
 			delete_user_meta( $user_id, '_horsetools_2fa_enabled' );
 			delete_user_meta( $user_id, '_horsetools_2fa_secret' );
 			delete_user_meta( $user_id, '_horsetools_2fa_backup' );
+			delete_user_meta( $user_id, '_horsetools_2fa_pending' );
+			delete_transient( 'horsetools_2fa_fail_' . (int) $user_id );
 		}
 		return;
 	}
 	// Enrolment: the confirmation code must match the pending secret.
-	$confirm = isset( $_POST['horsetools_2fa_confirm'] ) ? sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_confirm'] ) ) : '';
+	$confirm = ( isset( $_POST['horsetools_2fa_confirm'] ) && is_string( $_POST['horsetools_2fa_confirm'] ) ) ? sanitize_text_field( wp_unslash( $_POST['horsetools_2fa_confirm'] ) ) : '';
 	if ( '' === $confirm ) { return; }
 	$pending = (string) get_user_meta( $user_id, '_horsetools_2fa_pending', true );
 	if ( '' !== $pending && horsetools_2fa_verify( $pending, $confirm ) ) {
@@ -507,29 +534,43 @@ function horsetools_2fa_second_factor_due( $user_id ) {
 	return horsetools_2fa_enabled( $user_id ) && ! horsetools_2fa_device_trusted( $user_id );
 }
 
+/** Build a wp-login.php URL preserving the custom login slug when enabled. */
+function horsetools_2fa_login_url( $args = array(), $scheme = 'login' ) {
+	$opts = get_option( 'horsetools_settings', array() );
+	if ( is_array( $opts ) && ! empty( $opts['custom-chan1'] ) && ! empty( $opts['custom-chan11'] ) && is_scalar( $opts['custom-chan11'] ) ) {
+		$slug = trim( (string) $opts['custom-chan11'] );
+		if ( '' !== $slug ) {
+			$args['redirect_login'] = $slug;
+		}
+	}
+	$base = site_url( 'wp-login.php', $scheme );
+	return ! empty( $args ) ? add_query_arg( $args, $base ) : $base;
+}
+
 /** Where to send a browser that has cleared a first factor somewhere else. */
 function horsetools_2fa_handoff_url( $user_id, $redirect_to = '' ) {
 	$args = array(
 		'action' => 'horsetools_2fa_start',
-		'ht2fa'  => rawurlencode( horsetools_2fa_pending_token( $user_id ) ),
+		'ht2fa'  => horsetools_2fa_pending_token( $user_id ),
 	);
 	if ( '' !== $redirect_to ) {
-		$args['redirect_to'] = rawurlencode( $redirect_to );
+		$args['redirect_to'] = $redirect_to;
 	}
-	return add_query_arg( $args, wp_login_url() );
+	return horsetools_2fa_login_url( $args );
 }
 
 function horsetools_2fa_start_handoff() {
-	$uid  = horsetools_2fa_read_pending( isset( $_GET['ht2fa'] ) ? wp_unslash( $_GET['ht2fa'] ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification -- the token is signed and expiring; it is the credential.
-	$user = $uid ? get_user_by( 'id', $uid ) : false;
+	$raw_token = ( isset( $_GET['ht2fa'] ) && is_string( $_GET['ht2fa'] ) ) ? wp_unslash( $_GET['ht2fa'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- the token is signed and expiring; it is the credential.
+	$uid       = horsetools_2fa_read_pending( $raw_token );
+	$user      = $uid ? get_user_by( 'id', $uid ) : false;
 	if ( ! $user ) {
-		wp_safe_redirect( wp_login_url() );
+		wp_safe_redirect( horsetools_2fa_login_url() );
 		exit;
 	}
 	// Nothing is trusted from this request but the signed token. In particular
 	// the cookie is NOT set here; horsetools_2fa_do_verify() does that, after
 	// the code. redirect_to is confined by wp_safe_redirect() there.
-	$redirect = isset( $_GET['redirect_to'] ) ? wp_unslash( $_GET['redirect_to'] ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification
+	$redirect = ( isset( $_GET['redirect_to'] ) && is_string( $_GET['redirect_to'] ) ) ? wp_unslash( $_GET['redirect_to'] ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification
 	horsetools_2fa_prompt( $user, $redirect, false );
 	exit;
 }
@@ -541,7 +582,7 @@ function horsetools_2fa_after_login( $user_login, $user ) {
 	if ( horsetools_2fa_device_trusted( $user->ID ) ) { return; }
 	// First factor is done and the cookie is set — undo it and demand the code.
 	wp_clear_auth_cookie();
-	$redirect = isset( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : admin_url();
+	$redirect = ( isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ) ? wp_unslash( $_REQUEST['redirect_to'] ) : admin_url();
 	$remember = ! empty( $_POST['rememberme'] );
 	horsetools_2fa_prompt( $user, $redirect, $remember );
 	exit;
@@ -559,8 +600,12 @@ function horsetools_2fa_prompt( $user, $redirect, $remember, $error = '', $type 
 			echo '<div id="login_error" class="notice notice-error">' . esc_html( $error ) . '</div>';
 		}
 	}
+	$opts        = get_option( 'horsetools_settings', array() );
+	$custom_slug = ( is_array( $opts ) && ! empty( $opts['custom-chan1'] ) && ! empty( $opts['custom-chan11'] ) && is_scalar( $opts['custom-chan11'] ) )
+		? trim( (string) $opts['custom-chan11'] )
+		: '';
 	?>
-	<form name="ht2fa" method="post" action="<?php echo esc_url( site_url( 'wp-login.php?action=horsetools_2fa', 'login_post' ) ); ?>">
+	<form name="ht2fa" method="post" action="<?php echo esc_url( horsetools_2fa_login_url( array( 'action' => 'horsetools_2fa' ), 'login_post' ) ); ?>">
 		<p>
 			<label for="ht2fa_code"><?php esc_html_e( 'Authentication code', 'horse-tools' ); ?></label>
 			<input type="text" name="horsetools_2fa_code" id="ht2fa_code" class="input" inputmode="numeric" autocomplete="one-time-code" value="" size="20" autofocus />
@@ -570,10 +615,10 @@ function horsetools_2fa_prompt( $user, $redirect, $remember, $error = '', $type 
 		<p style="font-size:13px">
 			<?php esc_html_e( 'Lost your device?', 'horse-tools' ); ?>
 			<?php if ( horsetools_2fa_recovery_allowed( 'email' ) ) : ?>
-				<button type="submit" formaction="<?php echo esc_url( site_url( 'wp-login.php?action=horsetools_2fa_email', 'login_post' ) ); ?>" class="button-link"><?php esc_html_e( 'Email me a code', 'horse-tools' ); ?></button>
+				<button type="submit" formaction="<?php echo esc_url( horsetools_2fa_login_url( array( 'action' => 'horsetools_2fa_email' ), 'login_post' ) ); ?>" class="button-link"><?php esc_html_e( 'Email me a code', 'horse-tools' ); ?></button>
 			<?php endif; ?>
 			<?php if ( horsetools_2fa_tg_available( $user->ID ) ) : ?>
-				&middot; <button type="submit" formaction="<?php echo esc_url( site_url( 'wp-login.php?action=horsetools_2fa_tg', 'login_post' ) ); ?>" class="button-link"><?php esc_html_e( 'Send a Telegram code', 'horse-tools' ); ?></button>
+				&middot; <button type="submit" formaction="<?php echo esc_url( horsetools_2fa_login_url( array( 'action' => 'horsetools_2fa_tg' ), 'login_post' ) ); ?>" class="button-link"><?php esc_html_e( 'Send a Telegram code', 'horse-tools' ); ?></button>
 			<?php endif; ?>
 		</p>
 		<?php endif; ?>
@@ -581,6 +626,9 @@ function horsetools_2fa_prompt( $user, $redirect, $remember, $error = '', $type 
 		<input type="hidden" name="horsetools_2fa_pending" value="<?php echo esc_attr( $token ); ?>" />
 		<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $redirect ); ?>" />
 		<input type="hidden" name="rememberme" value="<?php echo $remember ? '1' : ''; ?>" />
+		<?php if ( '' !== $custom_slug ) : ?>
+			<input type="hidden" name="redirect_login" value="<?php echo esc_attr( $custom_slug ); ?>" />
+		<?php endif; ?>
 		<p class="submit"><input type="submit" class="button button-primary button-large" value="<?php esc_attr_e( 'Verify', 'horse-tools' ); ?>" /></p>
 	</form>
 	<?php
@@ -589,19 +637,20 @@ function horsetools_2fa_prompt( $user, $redirect, $remember, $error = '', $type 
 // Verify step.
 add_action( 'login_form_horsetools_2fa', 'horsetools_2fa_do_verify' );
 function horsetools_2fa_do_verify() {
-	$uid  = horsetools_2fa_read_pending( isset( $_POST['horsetools_2fa_pending'] ) ? wp_unslash( $_POST['horsetools_2fa_pending'] ) : '' );
+	$raw_pending = ( isset( $_POST['horsetools_2fa_pending'] ) && is_string( $_POST['horsetools_2fa_pending'] ) ) ? wp_unslash( $_POST['horsetools_2fa_pending'] ) : '';
+	$uid  = horsetools_2fa_read_pending( $raw_pending );
 	$user = $uid ? get_user_by( 'id', $uid ) : false;
-	if ( ! $user ) { wp_safe_redirect( wp_login_url() ); exit; }
+	if ( ! $user ) { wp_safe_redirect( horsetools_2fa_login_url() ); exit; }
 
-	$redirect = isset( $_POST['redirect_to'] ) ? wp_unslash( $_POST['redirect_to'] ) : admin_url();
+	$redirect = ( isset( $_POST['redirect_to'] ) && is_string( $_POST['redirect_to'] ) ) ? wp_unslash( $_POST['redirect_to'] ) : admin_url();
 	$remember = ! empty( $_POST['rememberme'] );
-	$code     = isset( $_POST['horsetools_2fa_code'] ) ? trim( (string) wp_unslash( $_POST['horsetools_2fa_code'] ) ) : '';
+	$code     = ( isset( $_POST['horsetools_2fa_code'] ) && is_string( $_POST['horsetools_2fa_code'] ) ) ? trim( (string) wp_unslash( $_POST['horsetools_2fa_code'] ) ) : '';
 
 	// Cap wrong codes per user so the second factor can't be brute-forced by
 	// someone who already has the password. After 10 tries, force a fresh login.
 	$fkey = 'horsetools_2fa_fail_' . $uid;
 	if ( (int) get_transient( $fkey ) >= 10 ) {
-		wp_safe_redirect( wp_login_url() );
+		wp_safe_redirect( horsetools_2fa_login_url() );
 		exit;
 	}
 
@@ -624,15 +673,19 @@ function horsetools_2fa_do_verify() {
 }
 // Recovery-send steps (re-show the prompt after sending).
 function horsetools_2fa_send_step( $channel ) {
-	$uid  = horsetools_2fa_read_pending( isset( $_POST['horsetools_2fa_pending'] ) ? wp_unslash( $_POST['horsetools_2fa_pending'] ) : '' );
+	$raw_pending = ( isset( $_POST['horsetools_2fa_pending'] ) && is_string( $_POST['horsetools_2fa_pending'] ) ) ? wp_unslash( $_POST['horsetools_2fa_pending'] ) : '';
+	$uid  = horsetools_2fa_read_pending( $raw_pending );
 	$user = $uid ? get_user_by( 'id', $uid ) : false;
 	$allowed = ( 'tg' === $channel ) ? horsetools_2fa_tg_available( $uid ) : horsetools_2fa_recovery_allowed( $channel );
-	if ( ! $user || ! $allowed ) { wp_safe_redirect( wp_login_url() ); exit; }
+	if ( ! $user || ! $allowed ) { wp_safe_redirect( horsetools_2fa_login_url() ); exit; }
 	$sent = horsetools_2fa_send_recovery( $user, $channel );
-	$redirect = isset( $_POST['redirect_to'] ) ? wp_unslash( $_POST['redirect_to'] ) : admin_url();
+	$redirect = ( isset( $_POST['redirect_to'] ) && is_string( $_POST['redirect_to'] ) ) ? wp_unslash( $_POST['redirect_to'] ) : admin_url();
+	$err_msg  = ( 'email' === $channel )
+		? __( 'Could not send the recovery email. Check your site mail configuration.', 'horse-tools' )
+		: __( 'Could not send the recovery code — message the bot first, then check your chat ID.', 'horse-tools' );
 	horsetools_2fa_prompt( $user, $redirect, ! empty( $_POST['rememberme'] ),
 		$sent ? __( 'A one-time code has been sent. Enter it above.', 'horse-tools' )
-		      : __( 'Could not send the recovery code — message the bot first, then check your chat ID.', 'horse-tools' ),
+		      : $err_msg,
 		$sent ? 'success' : 'error' );
 	exit;
 }

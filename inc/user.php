@@ -4,10 +4,13 @@ global $horsetools_options;
 # loc bai viet và hình ảnh của user
 if (isset($horsetools_options['user-post1'])){
 function horsetools_posts_useronly( $wp_query ) {
-    if ( strpos( $_SERVER[ 'REQUEST_URI' ], '/wp-admin/edit.php' ) !== false ) {
+    $req_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+    if ( '' !== $req_uri && strpos( $req_uri, '/wp-admin/edit.php' ) !== false ) {
         if ( !current_user_can('manage_options') ) {
-            global $current_user;
-            $wp_query->set( 'author', $current_user->ID );
+            $user_id = get_current_user_id();
+            if ( $user_id ) {
+                $wp_query->set( 'author', $user_id );
+            }
         }
     }
 }
@@ -28,7 +31,7 @@ if (isset($horsetools_options['user-wp1'])){
 function horsetools_restrict_admin_access() {
     if (is_user_logged_in()) {
         if (is_admin() && !defined('DOING_AJAX') && !current_user_can('manage_options')) {
-            wp_redirect(home_url());
+            wp_safe_redirect(home_url());
             exit;
         }
     }
@@ -53,7 +56,7 @@ add_action('after_setup_theme', 'horsetools_disable_admin_bar');
 if (isset($horsetools_options['user-upav1'])){
 function horsetools_avatar_scripts(){
     wp_enqueue_media();
-	wp_enqueue_script('horsetools-avatar', HORSETOOLS_URL . 'link/upload-avatar.js', array(), HORSETOOLS_VERSION);
+	wp_enqueue_script('horsetools-avatar', HORSETOOLS_URL . 'link/upload-avatar.js', array('jquery'), HORSETOOLS_VERSION, true);
 }
 add_action('admin_enqueue_scripts', 'horsetools_avatar_scripts');
 function horsetools_profile_fields( $user ) {
@@ -72,8 +75,8 @@ function horsetools_profile_fields( $user ) {
             <img id="horsetools-img" src="<?php echo esc_url( $image_src ); ?>" style="<?php echo empty($horsetools_pic) ? 'display:none;' : ''; ?>" />
         </div>
         <div class="ht-avgrid">
-            <input type="button" data-id="horsetools_image_id" data-src="horsetools-img" class="button horsetools-image" name="horsetools_image" id="horsetools-image" value="<?php _e('Upload avatars', 'horse-tools') ?>" />
-            <input style="margin-left:10px;" type="button" id="reset-hinh-anh" class="button" value="<?php _e('Delete', 'horse-tools'); ?>" />
+            <input type="button" data-id="horsetools_image_id" data-src="horsetools-img" class="button horsetools-image" name="horsetools_image" id="horsetools-image" value="<?php esc_attr_e('Upload avatars', 'horse-tools'); ?>" />
+            <input style="margin-left:10px;" type="button" id="reset-hinh-anh" class="button" value="<?php esc_attr_e('Delete', 'horse-tools'); ?>" />
             <input type="hidden" class="button" name="horsetools_image_id" id="horsetools_image_id" value="<?php echo esc_attr( $horsetools_pic ); ?>" />
         </div>
     </div>
@@ -100,7 +103,7 @@ function horsetools_profile_update($user_id){
     // into the admin user-edit screen and into avatar markup on the front end,
     // so anything free-form here is stored XSS that a Subscriber can plant and
     // an Administrator triggers just by opening the user's profile.
-    $horsetools_pic = isset($_POST['horsetools_image_id'])
+    $horsetools_pic = ( isset($_POST['horsetools_image_id']) && is_scalar($_POST['horsetools_image_id']) )
         ? absint( wp_unslash( $_POST['horsetools_image_id'] ) )
         : 0;
     if ( $horsetools_pic && 'attachment' !== get_post_type( $horsetools_pic ) ) {
@@ -175,7 +178,7 @@ add_filter( 'get_avatar_url' , 'horsetools_custom_avatar_url' , 10 , 3 );
 # show id user admin user
 if (isset($horsetools_options['user-id1'])){
 function horsetools_modify_user_table( $column ) {
-    $column['user_id'] = 'User ID';
+    $column['user_id'] = __('User ID', 'horse-tools');
     return $column;
 }
 add_filter('manage_users_columns', 'horsetools_modify_user_table');

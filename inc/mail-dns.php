@@ -265,7 +265,10 @@ function horsetools_mail_spf_eval( $ip, $domain, &$budget = 10, $depth = 0 ) {
 		if ( 'a' === $lower || 0 === strpos( $lower, 'a:' ) || 0 === strpos( $lower, 'a/' ) ) {
 			$budget--;
 			$target = ( 'a' === $lower ) ? $domain : trim( substr( $term, 2 ) );
-			$target = strtok( $target, '/' );
+			$target = $target !== '' ? (string) strtok( $target, '/' ) : '';
+			if ( '' === $target ) {
+				continue;
+			}
 			foreach ( (array) horsetools_mail_dns( $target, DNS_A ) as $row ) {
 				if ( ! empty( $row['ip'] ) && $row['ip'] === $ip ) {
 					return $verdict;
@@ -350,7 +353,7 @@ function horsetools_mail_guess_provider() {
 		'zoho'        => array( 'Zoho Mail', array( 'zoho.com', 'zoho.eu' ) ),
 		'microsoft'   => array( 'Microsoft 365 / Outlook', array( 'outlook.com', 'protection.outlook.com' ) ),
 		'yandex'      => array( 'Yandex Mail', array( 'yandex.net', 'yandex.ru' ) ),
-		'cpanel'      => array( 'Hosting của bạn (cPanel)', array( 'cpanel' ) ),
+		'cpanel'      => array( __( 'Your Hosting (cPanel)', 'horse-tools' ), array( 'cpanel' ) ),
 	);
 	foreach ( $mx as $host ) {
 		foreach ( $known as $key => $row ) {

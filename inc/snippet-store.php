@@ -153,7 +153,7 @@ function horsetools_snip_tags() {
 	}
 	$out = array();
 	foreach ( $terms as $term ) {
-		$out[] = array( 'slug' => $term->slug, 'name' => $term->name, 'count' => (int) $term->count );
+		$out[] = array( 'slug' => $term->slug, 'name' => $term->name, 'count' => isset( $term->count ) ? (int) $term->count : 0 );
 	}
 	return $out;
 }
@@ -237,12 +237,12 @@ function horsetools_snip_write( $slug, array $data ) {
 		'post_type'    => HORSETOOLS_SNIP_CPT,
 		'post_status'  => 'publish',
 		'post_name'    => $slug,
-		'post_title'   => isset( $data['title'] ) ? (string) $data['title'] : $slug,
-		'post_excerpt' => isset( $data['desc'] ) ? (string) $data['desc'] : '',
+		'post_title'   => ( isset( $data['title'] ) && is_scalar( $data['title'] ) ) ? (string) $data['title'] : $slug,
+		'post_excerpt' => ( isset( $data['desc'] ) && is_scalar( $data['desc'] ) ) ? (string) $data['desc'] : '',
 		// Stored raw: snippet bodies are HTML/JS/PHP written on a manage_options
 		// screen, the same trust model as unfiltered_html. See the repair below
 		// — wp_insert_post() does not honour that on its own.
-		'post_content' => isset( $data['content'] ) ? (string) $data['content'] : '',
+		'post_content' => ( isset( $data['content'] ) && is_scalar( $data['content'] ) ) ? (string) $data['content'] : '',
 	);
 	if ( $post ) {
 		$args['ID'] = $post->ID;
@@ -281,7 +281,9 @@ function horsetools_snip_write( $slug, array $data ) {
 		}
 	}
 	if ( array_key_exists( 'tags', $data ) ) {
-		$tags = is_array( $data['tags'] ) ? array_filter( array_map( 'trim', $data['tags'] ) ) : array();
+		$tags = is_array( $data['tags'] )
+			? array_filter( array_map( function ( $t ) { return is_scalar( $t ) ? trim( (string) $t ) : ''; }, $data['tags'] ) )
+			: array();
 		wp_set_object_terms( $id, $tags, HORSETOOLS_SNIP_TAX, false );
 	}
 	horsetools_snip_reindex();
@@ -456,11 +458,13 @@ add_filter( 'posts_search', 'horsetools_snip_search_sql', 10, 2 );
  * the answer is capped at a length a human can actually look at.
  */
 function horsetools_snip_search_ajax() {
-	check_ajax_referer( 'horsetools_snip_pick', 'nonce' );
 	if ( ! current_user_can( 'edit_posts' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	$search = isset( $_POST['s'] ) ? sanitize_text_field( wp_unslash( $_POST['s'] ) ) : '';
+	if ( ! check_ajax_referer( 'horsetools_snip_pick', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
+	$search = ( isset( $_POST['s'] ) && is_string( $_POST['s'] ) ) ? sanitize_text_field( wp_unslash( $_POST['s'] ) ) : '';
 	$found  = horsetools_snip_list(
 		array(
 			'search'   => $search,

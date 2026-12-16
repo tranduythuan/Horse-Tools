@@ -67,12 +67,12 @@ function horsetools_group_render( array $tabs ) {
 
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer" aria-label="Horse Tools">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
 			<?php $first = true; foreach ( $tabs as $id => $tab ) : if ( ! empty( $tab['module'] ) && ! horsetools_module_on( $tab['module'] ) ) { continue; } ?>
-			<button class="sotab<?php echo $first ? ' sotab-select' : ''; ?>" onclick="httab(event, '<?php echo esc_attr( $id ); ?>')"><i class="ti <?php echo esc_attr( $tab['icon'] ); ?>"></i> <?php echo esc_html( $tab['label'] ); ?></button>
+			<button type="button" class="sotab<?php echo $first ? ' sotab-select' : ''; ?>" onclick="httab(event, '<?php echo esc_attr( esc_js( $id ) ); ?>')"><i class="ti <?php echo esc_attr( $tab['icon'] ); ?>" aria-hidden="true"></i> <?php echo esc_html( $tab['label'] ); ?></button>
 			<?php $first = false; endforeach; ?>
 		</div>
 
@@ -135,9 +135,9 @@ function horsetools_group_render( array $tabs ) {
 			horsetools_scope_print_all( ob_get_clean() );
 			?>
 			<div class="ht-submit">
-				<button type="submit"><i class="ti ti-device-floppy"></i> <?php _e( 'SAVE CONTENT', 'horse-tools' ); ?></button>
+				<button type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> <?php esc_html_e( 'SAVE CONTENT', 'horse-tools' ); ?></button>
 			</div>
-				<button id="ht-save-fast" type="submit"><i class="ti ti-device-floppy"></i></button>
+				<button id="ht-save-fast" type="submit" aria-label="<?php esc_attr_e( 'Save changes', 'horse-tools' ); ?>" title="<?php esc_attr_e( 'Save changes', 'horse-tools' ); ?>"><i class="ti ti-device-floppy" aria-hidden="true"></i></button>
 			</form>
 			<?php
 			// Standalone tabs render after the form closes, because they bring
@@ -168,7 +168,7 @@ function horsetools_group_render( array $tabs ) {
 
 	  </div>
 	  <div class="ht-sidebar">
-		<?php if ( function_exists( 'horsetools_health_card' ) ) { horsetools_health_card(); } ?>
+		<?php if ( function_exists( 'horsetools_health_card' ) && ( ! function_exists( 'horsetools_is_indexing' ) || ! horsetools_is_indexing() ) ) { horsetools_health_card(); } ?>
 	  </div>
 	</div>
 	</div>
@@ -271,7 +271,7 @@ function horsetools_group_legacy_redirect() {
 		'horsetools-font-options'      => 'horsetools-display-options',
 		'horsetools-export-options'    => 'horsetools-tools-options',
 	);
-	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+	$page = ( isset( $_GET['page'] ) && is_string( $_GET['page'] ) ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 	if ( isset( $moved[ $page ] ) && current_user_can( 'manage_options' ) ) {
 		wp_safe_redirect( admin_url( 'admin.php?page=' . $moved[ $page ] ) );
 		exit;

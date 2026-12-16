@@ -82,11 +82,12 @@ function horsetools_toggle( $key, $label, array $args = array() ) {
 		return;
 	}
 
-	$id      = ( '' !== $args['id'] ) ? $args['id'] : horsetools_field_id( $args['module'], $key );
-	$name    = $map[ $args['module'] ] . '[' . $key . ']';
-	$value   = horsetools_opt( $args['module'], $key );
-	$note_id = $id . '-note';
-	$has_note = ( '' !== $args['description'] || '' !== $args['warning'] );
+	$id         = ( '' !== $args['id'] ) ? $args['id'] : horsetools_field_id( $args['module'], $key );
+	$name       = $map[ $args['module'] ] . '[' . $key . ']';
+	$value      = horsetools_opt( $args['module'], $key );
+	$checked_on = ( is_scalar( $value ) && 1 === (int) $value );
+	$note_id    = $id . '-note';
+	$has_note   = ( '' !== $args['description'] || '' !== $args['warning'] );
 
 	horsetools_register_field(
 		array(
@@ -113,7 +114,7 @@ function horsetools_toggle( $key, $label, array $args = array() ) {
 				<?php echo '' !== $args['class'] ? ' class="' . esc_attr( $args['class'] ) . '"' : ''; ?>
 				name="<?php echo esc_attr( $name ); ?>"
 				value="1"
-				<?php checked( 1, (int) $value ); ?>
+				<?php checked( true, $checked_on ); ?>
 				<?php echo $has_note ? ' aria-describedby="' . esc_attr( $note_id ) . '"' : ''; ?> />
 			<span class="slider" aria-hidden="true"></span>
 		</label>
@@ -170,7 +171,8 @@ function horsetools_input( $key, $label, array $args = array() ) {
 
 	$id      = horsetools_field_id( $args['module'], $key );
 	$name    = $map[ $args['module'] ] . '[' . $key . ']';
-	$value   = horsetools_opt( $args['module'], $key, '' );
+	$raw_val = horsetools_opt( $args['module'], $key, '' );
+	$value   = is_scalar( $raw_val ) ? (string) $raw_val : '';
 	$note_id = $id . '-note';
 
 	horsetools_register_field(
@@ -292,6 +294,15 @@ function horsetools_index_scan_html( $html, $slug ) {
 		}
 	}
 
+	// Pre-index all <label for="..."> once rather than querying the DOM per control.
+	$labels_by_for = array();
+	foreach ( $xp->query( '//label[@for]' ) as $lbl ) {
+		$for_attr = $lbl->getAttribute( 'for' );
+		if ( '' !== $for_attr && ! isset( $labels_by_for[ $for_attr ] ) ) {
+			$labels_by_for[ $for_attr ] = horsetools_index_text( $lbl );
+		}
+	}
+
 	$seen = array();
 	foreach ( $xp->query( '//input[@name] | //select[@name] | //textarea[@name]' ) as $el ) {
 		$name = $el->getAttribute( 'name' );
@@ -326,11 +337,8 @@ function horsetools_index_scan_html( $html, $slug ) {
 		}
 
 		$label = '';
-		if ( '' !== $id && preg_match( '/^[A-Za-z0-9_:.\-]+$/', $id ) ) {
-			$for = $xp->query( '//label[@for="' . $id . '"]' );
-			if ( $for->length ) {
-				$label = horsetools_index_text( $for->item( 0 ) );
-			}
+		if ( '' !== $id && isset( $labels_by_for[ $id ] ) ) {
+			$label = $labels_by_for[ $id ];
 		}
 		if ( '' === $label ) {
 			$wrap = $xp->query( 'ancestor::label[1]', $el );
@@ -396,15 +404,45 @@ function horsetools_index_scan_html( $html, $slug ) {
 	return $out;
 }
 
+/**
+ * Track whether horsetools_global_field_index() is rendering screens off-screen
+ * so heavy dashboard widgets (e.g. horsetools_health_card()) can be skipped.
+ *
+ * @param bool|null $set Optional new state.
+ * @return bool
+ */
+function horsetools_is_indexing( $set = null ) {
+	static $indexing = false;
+	if ( null !== $set ) {
+		$indexing = (bool) $set;
+	}
+	return $indexing;
+}
+
+/**
+ * Drop cached search index when Extend modules change.
+ */
+function horsetools_invalidate_search_index() {
+	delete_option( 'horsetools_search_index' );
+}
+if ( function_exists( 'add_action' ) ) {
+	add_action( 'update_option_horsetools_extend_settings', 'horsetools_invalidate_search_index' );
+	add_action( 'add_option_horsetools_extend_settings', 'horsetools_invalidate_search_index' );
+	add_action( 'delete_option_horsetools_extend_settings', 'horsetools_invalidate_search_index' );
+}
+
 function horsetools_global_field_index() {
 	global $horsetools_field_registry;
 
-	$locale = get_locale();
-	$cached = get_option( 'horsetools_search_index', null );
+	$locale     = get_locale();
+	$extend_raw = get_option( 'horsetools_extend_settings', array() );
+	$extend_sig = md5( (string) wp_json_encode( is_array( $extend_raw ) ? array_keys( array_filter( $extend_raw ) ) : array() ) );
+	$cached     = get_option( 'horsetools_search_index', null );
 	if ( is_array( $cached )
-		&& isset( $cached['ver'], $cached['locale'], $cached['fields'] )
+		&& isset( $cached['ver'], $cached['locale'], $cached['extend'], $cached['fields'] )
 		&& HORSETOOLS_VERSION === $cached['ver']
-		&& $locale === $cached['locale'] ) {
+		&& $locale === $cached['locale']
+		&& $extend_sig === $cached['extend'] ) {
 		return $cached['fields'];
 	}
 
@@ -412,59 +450,75 @@ function horsetools_global_field_index() {
 	$saved_page     = isset( $_GET['page'] ) ? $_GET['page'] : null;
 	$index          = array();
 
-	foreach ( horsetools_index_pages() as $slug => $callback ) {
-		if ( ! function_exists( $callback ) ) {
-			continue;
-		}
-		$horsetools_field_registry = array();
-		$_GET['page']              = $slug; // horsetools_register_field() defaults 'page' from this
-		ob_start();
-		try {
-			call_user_func( $callback );
-		} catch ( \Throwable $e ) {
-			// A page that fails to render simply contributes nothing.
-		}
-		$html = ob_get_clean();
-
-		// Registered fields first — their labels and sections are the curated
-		// ones — then anything else the markup reveals. Where both describe the
-		// same control the registry entry wins, but it still picks up the
-		// keywords only the markup can supply (dropdown choices, help note).
-		$known = array();
-		foreach ( horsetools_get_field_registry() as $field ) {
-			$fid            = horsetools_field_id( $field['module'], $field['key'] );
-			$index[]        = array(
-				'id'      => $fid,
-				'key'     => $field['key'],
-				'label'   => $field['label'],
-				'tab'     => $field['tab'],
-				'section' => $field['section'],
-				'page'    => $slug,
-				'kw'      => '',
-			);
-			$known[ $fid ] = count( $index ) - 1;
-		}
-		foreach ( horsetools_index_scan_html( $html, $slug ) as $scanned ) {
-			if ( isset( $known[ $scanned['id'] ] ) ) {
-				if ( '' !== $scanned['kw'] ) {
-					$index[ $known[ $scanned['id'] ] ]['kw'] = $scanned['kw'];
-				}
+	horsetools_is_indexing( true );
+	try {
+		foreach ( horsetools_index_pages() as $slug => $callback ) {
+			if ( ! function_exists( $callback ) ) {
 				continue;
 			}
-			$index[] = $scanned;
-		}
-	}
+			$horsetools_field_registry = array();
+			$_GET['page']              = $slug; // horsetools_register_field() defaults 'page' from this
+			$ob_level                  = ob_get_level();
+			$html                      = '';
+			ob_start();
+			try {
+				call_user_func( $callback );
+			} catch ( \Throwable $e ) {
+				// A page that fails to render simply contributes nothing.
+				while ( ob_get_level() > $ob_level ) {
+					ob_end_clean();
+				}
+			} finally {
+				while ( ob_get_level() > $ob_level + 1 ) {
+					ob_end_clean();
+				}
+				if ( ob_get_level() > $ob_level ) {
+					$html = (string) ob_get_clean();
+				}
+			}
 
-	if ( null === $saved_page ) {
-		unset( $_GET['page'] );
-	} else {
-		$_GET['page'] = $saved_page;
+			// Registered fields first — their labels and sections are the curated
+			// ones — then anything else the markup reveals. Where both describe the
+			// same control the registry entry wins, but it still picks up the
+			// keywords only the markup can supply (dropdown choices, help note).
+			$known = array();
+			foreach ( horsetools_get_field_registry() as $field ) {
+				$fid            = horsetools_field_id( $field['module'], $field['key'] );
+				$index[]        = array(
+					'id'      => $fid,
+					'key'     => $field['key'],
+					'label'   => $field['label'],
+					'tab'     => $field['tab'],
+					'section' => $field['section'],
+					'page'    => $slug,
+					'kw'      => '',
+				);
+				$known[ $fid ] = count( $index ) - 1;
+			}
+			foreach ( horsetools_index_scan_html( $html, $slug ) as $scanned ) {
+				if ( isset( $known[ $scanned['id'] ] ) ) {
+					if ( '' !== $scanned['kw'] ) {
+						$index[ $known[ $scanned['id'] ] ]['kw'] = $scanned['kw'];
+					}
+					continue;
+				}
+				$index[] = $scanned;
+			}
+		}
+	} finally {
+		horsetools_is_indexing( false );
+		if ( null === $saved_page ) {
+			unset( $_GET['page'] );
+		} else {
+			$_GET['page'] = $saved_page;
+		}
+		$horsetools_field_registry = $saved_registry;
 	}
-	$horsetools_field_registry = $saved_registry;
 
 	update_option( 'horsetools_search_index', array(
 		'ver'    => HORSETOOLS_VERSION,
 		'locale' => $locale,
+		'extend' => $extend_sig,
 		'fields' => $index,
 	), false );
 	return $index;
@@ -516,12 +570,14 @@ function horsetools_localise_registry() {
 			'unsaved'     => __( 'You have unsaved changes.', 'horse-tools' ),
 			'save'        => __( 'Save changes', 'horse-tools' ),
 			'discard'     => __( 'Discard', 'horse-tools' ),
+			'mediaTitle'  => __( 'Select media', 'horse-tools' ),
+			'mediaButton' => __( 'Use this image', 'horse-tools' ),
 		),
 	);
 
 	printf(
 		'<script id="horsetools-registry">window.horsetoolsRegistry = %s;</script>',
-		wp_json_encode( $payload )
+		wp_json_encode( $payload, JSON_HEX_TAG | JSON_HEX_AMP )
 	);
 }
 add_action( 'admin_footer', 'horsetools_localise_registry', 5 );

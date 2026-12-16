@@ -274,12 +274,23 @@
 		}
 	}());
 
+	function willQrIntercept(a) {
+		if (!window.htChatCfg || !window.htChatCfg.qr || typeof QRCode === 'undefined') {
+			return false;
+		}
+		if (!a || !a.matches || !a.matches('.ht-czal, .ht-cwha, .ht-ctel, .ht-cvib, .ht-cline, .ht-cwc')) {
+			return false;
+		}
+		return window.innerWidth > 700 || a.classList.contains('ht-cwc');
+	}
+
 	function send(name, params, ev, a) {
 		var href = a.getAttribute('href') || '';
 		var hold = !NO_HOLD &&
 			('' !== href) &&
 			0 !== href.indexOf('#') &&
 			!ev.defaultPrevented &&
+			!willQrIntercept(a) &&
 			!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey &&
 			a.target !== '_blank';
 
@@ -411,5 +422,5 @@
 			return;
 		}
 		send(hit.name, hit.params, ev, a);
-	}, true);
+	}, false);
 }());

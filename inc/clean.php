@@ -18,26 +18,51 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  * @param array $query_args Args merged into the WP_Query lookup.
  * @return int Number of posts actually deleted.
  */
+/**
+ * Shared security guard for all Clean AJAX endpoints.
+ *
+ * Checks capability FIRST, then validates the nonce without wp_die(), returning
+ * HTTP 403 JSON on either failure.
+ *
+ * @param string $nonce_action Expected nonce action name.
+ */
+function horsetools_clean_ajax_guard( $nonce_action ) {
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( array( 'message' => __( 'Forbidden', 'horse-tools' ) ), 403 );
+    }
+    if ( ! check_ajax_referer( $nonce_action, 'security', false ) ) {
+        wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+    }
+}
+
 function horsetools_delete_posts_where( array $query_args ) {
-    $deleted = 0;
+    $deleted  = 0;
+    $offset   = 0;
     $defaults = array(
         'posts_per_page'         => 200,
         'fields'                 => 'ids',
+        'orderby'                => 'ID',
+        'order'                  => 'ASC',
         'no_found_rows'          => true,
         'update_post_meta_cache' => false,
         'update_post_term_cache' => false,
         'suppress_filters'       => true,
     );
     do {
-        $ids = get_posts( array_merge( $defaults, $query_args ) );
+        $args           = array_merge( $defaults, $query_args );
+        $args['offset'] = $offset;
+        $ids            = get_posts( $args );
         if ( empty( $ids ) ) {
             break;
         }
+        $batch_deleted = 0;
         foreach ( $ids as $id ) {
             if ( wp_delete_post( (int) $id, true ) ) {
                 $deleted++;
+                $batch_deleted++;
             }
         }
+        $offset += count( $ids ) - $batch_deleted;
     } while ( count( $ids ) === 200 );
 
     return $deleted;
@@ -72,10 +97,7 @@ function horsetools_clean_revision_window() {
 }
 # nhan nut xoa het ban ghi tam trong csdl làm sach csdl
 function horsetools_delete_post_revisions() {
-	check_ajax_referer('horsetools_post_revisions', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_post_revisions' );
     $deleted = horsetools_delete_posts_where( array_merge( array(
         'post_type'   => 'revision',
         'post_status' => 'any',
@@ -85,10 +107,7 @@ function horsetools_delete_post_revisions() {
 add_action('wp_ajax_horsetools_delete_revisions', 'horsetools_delete_post_revisions');
 # nhan nut xoa ban luu tu dong trong csdl
 function horsetools_delete_auto_drafts() {
-	check_ajax_referer('horsetools_post_drafts', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_post_drafts' );
     $deleted = horsetools_delete_posts_where( array(
         'post_type'   => 'any',
         'post_status' => 'auto-draft',
@@ -98,10 +117,7 @@ function horsetools_delete_auto_drafts() {
 add_action('wp_ajax_horsetools_delete_auto_drafts', 'horsetools_delete_auto_drafts');
 # xoa tat ca bai trong thung rac
 function horsetools_delete_all_trashed_posts() {
-	check_ajax_referer('horsetools_post_trashed', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_post_trashed' );
     $deleted = horsetools_delete_posts_where( array(
         'post_type'   => 'any',
         'post_status' => 'trash',
@@ -126,60 +142,54 @@ add_action('wp_ajax_horsetools_delete_all_trashed_posts', 'horsetools_delete_all
  */
 function horsetools_delete_comments_by_status( $status ) {
     $deleted = 0;
+    $offset  = 0;
     do {
         $ids = get_comments( array(
-            'status' => $status,
-            'number' => 200,
-            'fields' => 'ids',
+            'status'  => $status,
+            'number'  => 200,
+            'offset'  => $offset,
+            'orderby' => 'comment_ID',
+            'order'   => 'ASC',
+            'fields'  => 'ids',
         ) );
         if ( empty( $ids ) ) {
             break;
         }
+        $batch_deleted = 0;
         foreach ( $ids as $id ) {
             if ( wp_delete_comment( (int) $id, true ) ) {
                 $deleted++;
+                $batch_deleted++;
             }
         }
-        // Every fetched comment is removed, so the next query returns the next
-        // batch and the loop terminates. Guard anyway in case a filter blocks
-        // a deletion and the same rows come back.
-    } while ( count( $ids ) === 200 && $deleted > 0 && $deleted % 200 === 0 );
+        // Advance past rows that were not deleted (e.g. blocked by a filter)
+        // so the loop always terminates cleanly.
+        $offset += count( $ids ) - $batch_deleted;
+    } while ( count( $ids ) === 200 );
 
     return $deleted;
 }
 
 function horsetools_del_comments_pend_ajax() {
-	check_ajax_referer('horsetools_del_comenpend_nonce', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_del_comenpend_nonce' );
     wp_send_json_success(array('deleted_count' => horsetools_delete_comments_by_status('hold')));
 }
 add_action('wp_ajax_horsetools_del_comenpend', 'horsetools_del_comments_pend_ajax');
 # xoa binh luan spam
 function horsetools_del_comments_spam_ajax() {
-	check_ajax_referer('horsetools_del_comenspam_nonce', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_del_comenspam_nonce' );
     wp_send_json_success(array('deleted_count' => horsetools_delete_comments_by_status('spam')));
 }
 add_action('wp_ajax_horsetools_del_comenspam', 'horsetools_del_comments_spam_ajax');
 # xoa binh luan thung rac
 function horsetools_del_comments_trash_ajax() {
-	check_ajax_referer('horsetools_del_comentrash_nonce', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_del_comentrash_nonce' );
     wp_send_json_success(array('deleted_count' => horsetools_delete_comments_by_status('trash')));
 }
 add_action('wp_ajax_horsetools_del_comentrash', 'horsetools_del_comments_trash_ajax');
 # xoa binh luan chua url
 function horsetools_del_comments_link_ajax() {
-    check_ajax_referer('horsetools_del_comenlink_nonce', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_del_comenlink_nonce' );
     // Two defects fixed here.
     //
     // 1. It never terminated. get_comments() was called with no offset, so a
@@ -220,10 +230,7 @@ function horsetools_del_comments_link_ajax() {
 add_action('wp_ajax_horsetools_del_comenlink', 'horsetools_del_comments_link_ajax');
 # xóa ảnh 404 trong media
 function horsetools_delete_404_attachments() {
-    check_ajax_referer('horsetools_media_del', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_media_del' );
     // Was: a single get_posts() capped at 200 with no offset and no
     // post_status, so it scanned at most the newest 200 attachments — and
     // get_posts() defaults post_status to 'publish' while attachments are
@@ -238,14 +245,15 @@ function horsetools_delete_404_attachments() {
             'post_status'    => 'inherit',
             'posts_per_page' => 200,
             'offset'         => $offset,
+            'orderby'        => 'ID',
+            'order'          => 'ASC',
             'fields'         => 'ids',
             'no_found_rows'  => true,
         ) );
         foreach ( $attachments as $attachmentID ) {
             $scanned++;
             $file_path = get_attached_file( $attachmentID );
-            if ( $file_path && ! file_exists( $file_path ) ) {
-                wp_delete_attachment( $attachmentID, true );
+            if ( $file_path && ! file_exists( $file_path ) && wp_delete_attachment( $attachmentID, true ) ) {
                 $deletedCount++;
             } else {
                 // Only advance the offset past rows we did not remove;
@@ -260,10 +268,7 @@ function horsetools_delete_404_attachments() {
 add_action('wp_ajax_horsetools_delete_media', 'horsetools_delete_404_attachments');
 # xoa media thum 404
 function horsetools_delete_404_thumbnails() {
-    check_ajax_referer('horsetools_media_thum_del', 'security');
-    if (!current_user_can('manage_options')) {
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
+    horsetools_clean_ajax_guard( 'horsetools_media_thum_del' );
     // This does NOT delete images — it removes entries for thumbnail files that
     // are already missing from disk out of the attachment metadata, so the
     // media library stops referring to files that are not there. The old code
@@ -278,22 +283,24 @@ function horsetools_delete_404_thumbnails() {
             'post_status'    => 'inherit',
             'posts_per_page' => 200,
             'offset'         => $offset,
+            'orderby'        => 'ID',
+            'order'          => 'ASC',
             'fields'         => 'ids',
             'no_found_rows'  => true,
         ) );
         foreach ( $attachments as $attachmentID ) {
             $scanned++;
             $meta = wp_get_attachment_metadata( $attachmentID );
-            if ( ! $meta || empty( $meta['sizes'] ) ) {
+            if ( ! is_array( $meta ) || empty( $meta['sizes'] ) || ! is_array( $meta['sizes'] ) ) {
                 continue;
             }
             $base    = get_attached_file( $attachmentID );
             $changed = false;
             foreach ( $meta['sizes'] as $size => $data ) {
-                if ( empty( $data['file'] ) || ! $base ) {
+                if ( ! is_array( $data ) || empty( $data['file'] ) || ! $base ) {
                     continue;
                 }
-                $thumbnail_path = str_replace( basename( $base ), $data['file'], $base );
+                $thumbnail_path = trailingslashit( dirname( $base ) ) . basename( (string) $data['file'] );
                 if ( ! file_exists( $thumbnail_path ) ) {
                     unset( $meta['sizes'][ $size ] );
                     $cleanedEntries++;
@@ -320,38 +327,75 @@ add_action('wp_ajax_horsetools_delete_media_thum', 'horsetools_delete_404_thumbn
  */
 if ( ! function_exists( 'horsetools_delete_thumbnails' ) ) {
 	function horsetools_delete_thumbnails( $thumbnail_name, $limit = 500 ) {
-		$attachments = get_posts( array(
-			'post_type'     => 'attachment',
-			'post_status'   => 'any',
-			'numberposts'   => -1,
-			'fields'        => 'ids',
-			'no_found_rows' => true,
-		) );
 		$deleted_count = 0;
-		foreach ( $attachments as $attachment_id ) {
-			if ( $deleted_count >= $limit ) {
+		$offset        = 0;
+		do {
+			$attachments = get_posts( array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'any',
+				'posts_per_page' => 200,
+				'offset'         => $offset,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+			) );
+			if ( empty( $attachments ) ) {
 				break;
 			}
-			$deleted_count += horsetools_delete_all_thumbnails( (int) $attachment_id, $thumbnail_name );
-		}
+			foreach ( $attachments as $attachment_id ) {
+				if ( $deleted_count >= $limit ) {
+					break 2;
+				}
+				$deleted_count += horsetools_delete_all_thumbnails( (int) $attachment_id, $thumbnail_name );
+			}
+			$offset += 200;
+		} while ( count( $attachments ) === 200 );
 		return $deleted_count;
 	}
 }
 if ( ! function_exists( 'horsetools_delete_all_thumbnails' ) ) {
 	function horsetools_delete_all_thumbnails( $attachment_id, $thumbnail_name ) {
 		$deleted_count = 0;
-		$metadata = wp_get_attachment_metadata( $attachment_id );
-		if ( isset( $metadata['sizes'] ) ) {
-			foreach ( $metadata['sizes'] as $size => $data ) {
-				if ( $size === $thumbnail_name ) {
-					$file_path = wp_get_upload_dir()['basedir'] . '/' . dirname( $metadata['file'] ) . '/' . $data['file'];
-					if ( file_exists( $file_path ) ) {
-						unlink( $file_path );
-						$deleted_count++;
+		$metadata      = wp_get_attachment_metadata( $attachment_id );
+		if ( ! is_array( $metadata ) || empty( $metadata['sizes'] ) || ! is_array( $metadata['sizes'] ) ) {
+			return 0;
+		}
+		$upload_dir = wp_get_upload_dir();
+		$basedir    = ! empty( $upload_dir['basedir'] ) ? $upload_dir['basedir'] : '';
+		$base_real  = $basedir ? realpath( $basedir ) : false;
+		$norm       = function ( $p ) {
+			return function_exists( 'wp_normalize_path' ) ? wp_normalize_path( $p ) : str_replace( '\\', '/', $p );
+		};
+		$base_prefix = $base_real ? trailingslashit( $norm( $base_real ) ) : '';
+		$rel_dir     = ! empty( $metadata['file'] ) ? dirname( (string) $metadata['file'] ) : '';
+		if ( '.' === $rel_dir || '/' === $rel_dir || '\\' === $rel_dir ) {
+			$rel_dir = '';
+		}
+		$target_dir = $basedir ? trailingslashit( $basedir ) . ( '' !== $rel_dir ? trailingslashit( ltrim( $rel_dir, '/\\' ) ) : '' ) : '';
+
+		$changed = false;
+		foreach ( $metadata['sizes'] as $size => $data ) {
+			if ( $size !== $thumbnail_name ) {
+				continue;
+			}
+			if ( is_array( $data ) && ! empty( $data['file'] ) && is_string( $data['file'] ) && '' !== $target_dir && '' !== $base_prefix ) {
+				$thumb_file = $data['file'];
+				// Reject path separators or traversal segments in thumbnail filename.
+				if ( false === strpos( $thumb_file, '..' ) && false === strpos( $thumb_file, '/' ) && false === strpos( $thumb_file, '\\' ) ) {
+					$candidate = $target_dir . $thumb_file;
+					$real_file = realpath( $candidate );
+					if ( $real_file && 0 === strpos( $norm( $real_file ), $base_prefix ) && is_file( $real_file ) ) {
+						if ( @unlink( $real_file ) ) {
+							$deleted_count++;
+						}
 					}
-					unset( $metadata['sizes'][ $size ] );
 				}
 			}
+			unset( $metadata['sizes'][ $size ] );
+			$changed = true;
+		}
+		if ( $changed ) {
 			wp_update_attachment_metadata( $attachment_id, $metadata );
 		}
 		return $deleted_count;
@@ -359,17 +403,14 @@ if ( ! function_exists( 'horsetools_delete_all_thumbnails' ) ) {
 }
 # ajax xoa file crop
 function horsetools_delete_images_by_size_callback() {
-    check_ajax_referer('horsetools_delete_crop_nonce', 'security');
-    if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
-    }
-    $size_name = isset($_POST['size']) ? sanitize_text_field( wp_unslash( $_POST['size'] ) ) : '';
-    if ($size_name !== '') {
-        $limit = 500; // Giới hạn số lượng hình muốn xóa
-        $deleted_count = horsetools_delete_thumbnails($size_name, $limit);
-        wp_send_json_success(__('Deleted', 'horse-tools') .' '. $size_name . ': ' . $deleted_count . ' ' . __('images', 'horse-tools'));
+    horsetools_clean_ajax_guard( 'horsetools_delete_crop_nonce' );
+    $size_name = ( isset( $_POST['size'] ) && is_string( $_POST['size'] ) ) ? sanitize_text_field( wp_unslash( $_POST['size'] ) ) : '';
+    if ( '' !== $size_name ) {
+        $limit         = 500; // Giới hạn số lượng hình muốn xóa
+        $deleted_count = horsetools_delete_thumbnails( $size_name, $limit );
+        wp_send_json_success( __( 'Deleted', 'horse-tools' ) . ' ' . $size_name . ': ' . $deleted_count . ' ' . __( 'images', 'horse-tools' ) );
     } else {
-        wp_send_json_error(__('No size', 'horse-tools'));
+        wp_send_json_error( array( 'message' => __( 'No size', 'horse-tools' ) ), 400 );
     }
 }
 add_action('wp_ajax_horsetools_delete_images_by_size', 'horsetools_delete_images_by_size_callback');
@@ -471,8 +512,16 @@ function horsetools_clean_count_revisions() {
 	// and then removes 900 is worse than no preview at all.
 	$days = horsetools_clean_revision_keep_days();
 	if ( $days > 0 ) {
-		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_date < DATE_SUB( NOW(), INTERVAL %d DAY )", 'revision', $days ) );
-		$size  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(LENGTH(post_content)) FROM {$wpdb->posts} WHERE post_type = %s AND post_date < DATE_SUB( NOW(), INTERVAL %d DAY )", 'revision', $days ) );
+		$cutoff_ts = time() - ( $days * DAY_IN_SECONDS );
+		if ( function_exists( 'wp_date' ) ) {
+			$cutoff = wp_date( 'Y-m-d H:i:s', $cutoff_ts );
+		} elseif ( function_exists( 'current_time' ) ) {
+			$cutoff = gmdate( 'Y-m-d H:i:s', (int) current_time( 'timestamp' ) - ( $days * DAY_IN_SECONDS ) );
+		} else {
+			$cutoff = gmdate( 'Y-m-d H:i:s', $cutoff_ts );
+		}
+		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_date < %s", 'revision', $cutoff ) );
+		$size  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(LENGTH(post_content)) FROM {$wpdb->posts} WHERE post_type = %s AND post_date < %s", 'revision', $cutoff ) );
 	} else {
 		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", 'revision' ) );
 		$size  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(LENGTH(post_content)) FROM {$wpdb->posts} WHERE post_type = %s", 'revision' ) );
@@ -548,10 +597,7 @@ function horsetools_clean_run_comments_trash() {
  * Preview endpoint: every target's current count in one response.
  */
 function horsetools_clean_preview_ajax() {
-	check_ajax_referer( 'horsetools_clean_preview', 'security' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( 'forbidden', 403 );
-	}
+	horsetools_clean_ajax_guard( 'horsetools_clean_preview' );
 	$out = array();
 	foreach ( horsetools_clean_targets() as $id => $target ) {
 		$out[ $id ] = call_user_func( $target['count'] );
@@ -587,6 +633,9 @@ function horsetools_clean_cron_intervals() {
  * cleared when none is. Called on admin_init, cheap and idempotent.
  */
 function horsetools_clean_cron_sync() {
+	if ( function_exists( 'horsetools_opt_flush' ) ) {
+		horsetools_opt_flush( 'clean' );
+	}
 	$intervals = horsetools_clean_cron_intervals();
 	$wanted    = false;
 	foreach ( horsetools_clean_targets() as $id => $target ) {
@@ -594,7 +643,7 @@ function horsetools_clean_cron_sync() {
 			continue;
 		}
 		$freq = horsetools_opt( 'clean', 'cron-' . $id, 'off' );
-		if ( isset( $intervals[ $freq ] ) && $intervals[ $freq ] > 0 ) {
+		if ( is_string( $freq ) && isset( $intervals[ $freq ] ) && $intervals[ $freq ] > 0 ) {
 			$wanted = true;
 			break;
 		}
@@ -607,6 +656,8 @@ function horsetools_clean_cron_sync() {
 	}
 }
 add_action( 'admin_init', 'horsetools_clean_cron_sync' );
+add_action( 'update_option_horsetools_clean_settings', 'horsetools_clean_cron_sync' );
+add_action( 'add_option_horsetools_clean_settings', 'horsetools_clean_cron_sync' );
 
 /**
  * The cron driver. Runs each due target and records when it ran.
@@ -624,7 +675,7 @@ function horsetools_scheduled_clean_run() {
 			continue;
 		}
 		$freq = horsetools_opt( 'clean', 'cron-' . $id, 'off' );
-		if ( empty( $intervals[ $freq ] ) ) {
+		if ( ! is_string( $freq ) || empty( $intervals[ $freq ] ) ) {
 			continue;
 		}
 		$due = ! isset( $last[ $id ] ) || ( $now - (int) $last[ $id ] ) >= $intervals[ $freq ];

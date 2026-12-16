@@ -3,7 +3,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (!bar) return;
 
   // Only show if the visitor has not made a choice yet.
-  if (!localStorage.getItem("htcookie")) {
+  var htcookieVal = null;
+  try { htcookieVal = localStorage.getItem("htcookie"); } catch (e) {}
+  if (!htcookieVal) {
     bar.classList.add("ht-cookie-show");
   }
 

@@ -1,104 +1,204 @@
 <?php
 /**
- * List translatable strings that have no Vietnamese translation yet.
+ * Verify translation coverage, placeholder parity, and compiled .mo integrity.
  *
- * The admin reads half in Vietnamese and half in English the moment a batch of
- * new strings ships without translations — which is what happened when the
- * screens were regrouped and every new group and tab name arrived in English.
- * This makes that visible before release instead of after:
- *
- *     php tools/check-translations.php          # list what is missing
- *     php tools/check-translations.php --count  # just the number, for CI
+ * Usage:
+ *   php tools/check-translations.php [plugin-root]           # check Vietnamese (.po + .mo)
+ *   php tools/check-translations.php --count [plugin-root]   # print missing count (0 if clean)
+ *   php tools/check-translations.php --full [plugin-root]    # list full missing strings
+ *   php tools/check-translations.php --all [plugin-root]     # verify all 12 shipped locales
  *
  * @package Horse Tools
  */
 
-$root = dirname( __DIR__ );
-
-$files = array_merge(
-	glob( $root . '/main/*.php' ),
-	glob( $root . '/main/section/*.php' ),
-	glob( $root . '/main/page/*.php' ),
-	glob( $root . '/inc/*.php' ),
-	glob( $root . '/modal/*.php' ),
-	array( $root . '/horse-tools.php' )
-);
-
-// __( 'text', 'horse-tools' ) and its esc_ / _e variants, single-quoted only —
-// which is how every string in this plugin is written.
-$pattern = "~\\b(?:__|_e|esc_html__|esc_html_e|esc_attr__|esc_attr_e)\\(\\s*'((?:[^'\\\\]|\\\\.)*)'\\s*,\\s*'horse-tools'~";
-
-$strings = array();
-foreach ( $files as $file ) {
-	$code = file_get_contents( $file );
-	if ( preg_match_all( $pattern, $code, $m ) ) {
-		foreach ( $m[1] as $raw ) {
-			$strings[ stripslashes( $raw ) ] = basename( $file );
-		}
-	}
-}
-
-// What the Vietnamese catalogue already answers for. Read with the shared .po
-// parser rather than a regex: gettext wraps long msgids across several quoted
-// lines, and a line-based match sees every wrapped entry as untranslated — which
-// is how this script once reported 97 strings missing that were all present.
 require_once __DIR__ . '/po-lib.php';
 
-$have = array();
-foreach ( horsetools_read_po( $root . '/lang/horse-tools-vi.po' ) as $msgid => $msgstr ) {
-	if ( '' !== $msgstr ) {
-		$have[ $msgid ] = true;
+$flagCount = in_array( '--count', $argv, true );
+$flagFull  = in_array( '--full', $argv, true );
+$flagAll   = in_array( '--all', $argv, true );
+
+$posArgs = array_values(
+	array_filter(
+		array_slice( $argv, 1 ),
+		function ( $a ) {
+			return '-' !== substr( $a, 0, 1 );
+		}
+	)
+);
+$root = rtrim( isset( $posArgs[0] ) ? $posArgs[0] : dirname( __DIR__ ), '/\\' );
+
+$scan    = horsetools_scan_source_strings( $root, 'horse-tools' );
+$strings = $scan['msgids'];
+
+/**
+ * Extract normalized printf format specifiers from a string (excluding literal %%).
+ *
+ * @param string $str
+ * @return string[]
+ */
+function horsetools_extract_placeholders( $str ) {
+	$clean = str_replace( '%%', '', (string) $str );
+	if ( ! preg_match_all( '~%(?:(\d+)\$)?([-+\x200\'#]*\d*(?:\.\d+)?[bcdeEfFgGosuxX])~', $clean, $m, PREG_SET_ORDER ) ) {
+		return array();
+	}
+	$list = array();
+	foreach ( $m as $match ) {
+		$list[] = ( '' !== $match[1] ? $match[1] . '$' : '' ) . $match[2];
+	}
+	sort( $list, SORT_STRING );
+	return $list;
+}
+
+/**
+ * Check a single locale's .po and .mo against extracted source strings.
+ *
+ * @param string               $root
+ * @param string               $locale
+ * @param array<string,string> $strings msgid => file:line
+ * @return array{locale:string,po_exists:bool,missing:array<string,string>,stale:string[],ph_mismatch:array<string,string>,mo_ok:bool,mo_error:string,translated:int}
+ */
+function horsetools_check_locale( $root, $locale, array $strings ) {
+	$po_path = $root . '/lang/horse-tools-' . $locale . '.po';
+	$mo_path = $root . '/lang/horse-tools-' . $locale . '.mo';
+
+	if ( ! is_file( $po_path ) || ! is_readable( $po_path ) ) {
+		return array(
+			'locale'      => $locale,
+			'po_exists'   => false,
+			'missing'     => $strings,
+			'stale'       => array(),
+			'ph_mismatch' => array(),
+			'mo_ok'       => false,
+			'mo_error'    => 'missing .po file',
+			'translated'  => 0,
+		);
+	}
+
+	$po_entries = horsetools_read_po( $po_path );
+	$have       = array();
+	foreach ( $po_entries as $msgid => $msgstr ) {
+		if ( '' !== $msgstr ) {
+			$have[ $msgid ] = $msgstr;
+		}
+	}
+
+	$missing     = array();
+	$ph_mismatch = array();
+	foreach ( $strings as $text => $where ) {
+		if ( ! isset( $have[ $text ] ) ) {
+			$missing[ $text ] = $where;
+			continue;
+		}
+		$src_ph = horsetools_extract_placeholders( $text );
+		$tr_ph  = horsetools_extract_placeholders( $have[ $text ] );
+		if ( $src_ph !== $tr_ph ) {
+			$ph_mismatch[ $text ] = sprintf(
+				'expected [%s], got [%s]',
+				implode( ', ', $src_ph ),
+				implode( ', ', $tr_ph )
+			);
+		}
+	}
+
+	$stale = array();
+	foreach ( $po_entries as $msgid => $_ ) {
+		if ( ! isset( $strings[ $msgid ] ) ) {
+			$stale[] = $msgid;
+		}
+	}
+
+	$mo_check = horsetools_verify_mo( $mo_path, count( $have ) + 1 );
+
+	return array(
+		'locale'      => $locale,
+		'po_exists'   => true,
+		'missing'     => $missing,
+		'stale'       => $stale,
+		'ph_mismatch' => $ph_mismatch,
+		'mo_ok'       => $mo_check['ok'],
+		'mo_error'    => $mo_check['error'],
+		'translated'  => count( $have ),
+	);
+}
+
+$all_locales = array( 'ar', 'de_DE', 'es_ES', 'fr_FR', 'hi_IN', 'id_ID', 'ja', 'pt_BR', 'ru_RU', 'th', 'vi', 'zh_CN' );
+$targets     = $flagAll ? $all_locales : array( 'vi' );
+
+$reports    = array();
+$totalMiss  = 0;
+$hasFailure = false;
+
+foreach ( $targets as $loc ) {
+	$rep         = horsetools_check_locale( $root, $loc, $strings );
+	$reports[]   = $rep;
+	$totalMiss  += count( $rep['missing'] );
+	if ( ! $rep['po_exists'] || $rep['missing'] || $rep['ph_mismatch'] || ! $rep['mo_ok'] || ( $flagAll && $rep['stale'] ) ) {
+		$hasFailure = true;
 	}
 }
 
-// The .po is the source; the .mo is what WordPress actually reads. They drift
-// the moment the compile step is interrupted — which is how a screen shipped in
-// English while this script, reading only the .po, reported nothing missing.
-$mo_stale = false;
-$mo_path  = $root . '/lang/horse-tools-vi.mo';
-if ( is_readable( $mo_path ) ) {
-	// The MO header's third uint32 is the string count, including the header
-	// entry itself; the .po contributes one entry per non-empty translation.
-	$head     = unpack( 'Vmagic/Vrev/Vcount', file_get_contents( $mo_path, false, null, 0, 12 ) );
-	$mo_stale = ( (int) $head['count'] !== count( $have ) + 1 );
-} else {
-	$mo_stale = true;
+if ( $flagCount ) {
+	echo $totalMiss, "\n";
+	exit( $hasFailure ? 1 : 0 );
 }
 
-$missing = array();
-foreach ( $strings as $text => $where ) {
-	if ( ! isset( $have[ $text ] ) ) {
-		$missing[ $text ] = $where;
-	}
-}
-
-if ( in_array( '--count', $argv, true ) ) {
-	echo count( $missing ), "\n";
-	exit( ( $missing || $mo_stale ) ? 1 : 0 );
-}
-
-// Full text, untruncated, for writing the translations from.
-if ( in_array( '--full', $argv, true ) ) {
+if ( $flagFull ) {
 	$n = 0;
-	foreach ( array_keys( $missing ) as $text ) {
-		printf( "%d\t%s\n", ++$n, $text );
+	foreach ( $reports as $rep ) {
+		foreach ( array_keys( $rep['missing'] ) as $text ) {
+			if ( $flagAll ) {
+				printf( "%d\t[%s]\t%s\n", ++$n, $rep['locale'], $text );
+			} else {
+				printf( "%d\t%s\n", ++$n, $text );
+			}
+		}
 	}
-	exit( $missing ? 1 : 0 );
+	exit( $hasFailure ? 1 : 0 );
 }
 
+if ( $flagAll ) {
+	printf( "Source strings: %d (%d files)\n\n", count( $strings ), count( $scan['files'] ) );
+	foreach ( $reports as $rep ) {
+		$status = ( ! $rep['missing'] && ! $rep['stale'] && ! $rep['ph_mismatch'] && $rep['mo_ok'] ) ? 'OK' : 'FAIL';
+		printf(
+			"%-6s %-4s translated=%d missing=%d stale=%d ph_err=%d mo=%s\n",
+			$rep['locale'],
+			$status,
+			$rep['translated'],
+			count( $rep['missing'] ),
+			count( $rep['stale'] ),
+			count( $rep['ph_mismatch'] ),
+			$rep['mo_ok'] ? 'ok' : $rep['mo_error']
+		);
+		foreach ( array_slice( $rep['missing'], 0, 10, true ) as $text => $where ) {
+			printf( "  missing [%s]: %s\n", $where, mb_substr( $text, 0, 80 ) );
+		}
+		foreach ( array_slice( $rep['ph_mismatch'], 0, 10, true ) as $text => $err ) {
+			printf( "  placeholder [%s]: %s\n", $err, mb_substr( $text, 0, 80 ) );
+		}
+		foreach ( array_slice( $rep['stale'], 0, 10 ) as $text ) {
+			printf( "  stale: %s\n", mb_substr( $text, 0, 80 ) );
+		}
+	}
+	exit( $hasFailure ? 1 : 0 );
+}
+
+$vi = $reports[0];
 printf(
 	"%d translatable strings, %d translated, %d missing.\n\n",
 	count( $strings ),
-	count( $strings ) - count( $missing ),
-	count( $missing )
+	count( $strings ) - count( $vi['missing'] ),
+	count( $vi['missing'] )
 );
 
-foreach ( $missing as $text => $where ) {
+foreach ( $vi['missing'] as $text => $where ) {
 	printf( "  [%s] %s\n", $where, mb_substr( $text, 0, 90 ) );
 }
-
-if ( $mo_stale ) {
-	echo "\n  horse-tools-vi.mo is out of date with the .po — run: php tools/sync-translations.php\n";
+foreach ( $vi['ph_mismatch'] as $text => $err ) {
+	printf( "  [placeholder %s] %s\n", $err, mb_substr( $text, 0, 80 ) );
+}
+if ( ! $vi['mo_ok'] ) {
+	echo "\n  horse-tools-vi.mo issue (" . $vi['mo_error'] . ") — run: php tools/sync-translations.php\n";
 }
 
-exit( ( $missing || $mo_stale ) ? 1 : 0 );
+exit( $hasFailure ? 1 : 0 );

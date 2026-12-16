@@ -20,7 +20,8 @@ function horsetools_speed_page() {
 			'label' => __( 'Images', 'horse-tools' ),
 			'icon'  => 'ti-photo',
 			'files' => array( 'main/page/5media.php' ),
-		),		'sp-tab3' => array(
+		),
+		'sp-tab3' => array(
 			'label'  => __( 'Clean posts', 'horse-tools' ),
 			'icon'   => 'ti-pin',
 			'module' => 'clean',
@@ -45,6 +46,9 @@ function horsetools_speed_page() {
 			'files'  => array( 'main/section/sp-clean4.php' ),
 		),
 	) );
+	if ( function_exists( 'horsetools_module_on' ) && horsetools_module_on( 'clean' ) && function_exists( 'horsetools_clean_modal_and_script' ) ) {
+		horsetools_clean_modal_and_script();
+	}
 }
 
 function horsetools_speed_menu() {

@@ -40,7 +40,7 @@ const HORSETOOLS_SCAN_STATE = 'horsetools_content_scan';
  * content was watched. A fix that only applies to installations which have not
  * yet hit the bug is not a fix.
  */
-const HORSETOOLS_SCAN_SCHEMA = '3';
+const HORSETOOLS_SCAN_SCHEMA = '4';
 
 /**
  * The registered collectors.
@@ -84,7 +84,7 @@ function horsetools_scan_post_types() {
 }
 
 /**
- * @return array{sig:string,done:bool,offset:int,since:string,total:int}
+ * @return array{sig:string,done:bool,offset:int,since:string,tie_ts:string,tie_id:int,total:int}
  */
 function horsetools_scan_state() {
 	$s = get_option( HORSETOOLS_SCAN_STATE, array() );
@@ -94,6 +94,8 @@ function horsetools_scan_state() {
 		'done'   => ! empty( $s['done'] ),
 		'offset' => isset( $s['offset'] ) ? (int) $s['offset'] : 0,
 		'since'  => isset( $s['since'] ) ? (string) $s['since'] : '',
+		'tie_ts' => isset( $s['tie_ts'] ) ? (string) $s['tie_ts'] : '',
+		'tie_id' => isset( $s['tie_id'] ) ? (int) $s['tie_id'] : 0,
 		'total'  => isset( $s['total'] ) ? (int) $s['total'] : 0,
 	);
 }
@@ -114,9 +116,21 @@ function horsetools_scan_reset() {
 	}
 	update_option(
 		HORSETOOLS_SCAN_STATE,
-		array( 'sig' => horsetools_scan_signature(), 'done' => false, 'offset' => 0, 'since' => '', 'total' => 0 ),
+		array(
+			'sig'    => horsetools_scan_signature(),
+			'done'   => false,
+			'offset' => 0,
+			'since'  => '',
+			'tie_ts' => '',
+			'tie_id' => 0,
+			'total'  => 0,
+		),
 		false
 	);
+	if ( function_exists( 'delete_transient' ) ) {
+		delete_transient( 'horsetools_scan_tick' );
+		delete_transient( 'horsetools_scan_seen' );
+	}
 }
 
 /**
@@ -145,10 +159,17 @@ function horsetools_scan_batch( $size = 25 ) {
 	if ( $state['done'] ) {
 		// Steady state: only what changed. On a site where nothing has been
 		// edited this reads no post content at all.
-		$sql  = "SELECT ID, post_title, post_excerpt, post_content FROM {$wpdb->posts}"
-			. " WHERE post_status = 'publish' AND post_type IN ($in) AND post_modified > %s"
-			. ' ORDER BY post_modified ASC LIMIT %d';
-		$args = array_merge( $types, array( '' !== $state['since'] ? $state['since'] : '1970-01-01 00:00:00', (int) $size ) );
+		if ( $state['tie_id'] > 0 && '' !== $state['tie_ts'] ) {
+			$sql  = "SELECT ID, post_title, post_excerpt, post_content, post_modified FROM {$wpdb->posts}"
+				. " WHERE post_status = 'publish' AND post_type IN ($in) AND ((post_modified = %s AND ID > %d) OR post_modified > %s)"
+				. ' ORDER BY post_modified ASC, ID ASC LIMIT %d';
+			$args = array_merge( $types, array( $state['tie_ts'], (int) $state['tie_id'], $state['tie_ts'], (int) $size ) );
+		} else {
+			$sql  = "SELECT ID, post_title, post_excerpt, post_content, post_modified FROM {$wpdb->posts}"
+				. " WHERE post_status = 'publish' AND post_type IN ($in) AND post_modified > %s"
+				. ' ORDER BY post_modified ASC, ID ASC LIMIT %d';
+			$args = array_merge( $types, array( '' !== $state['since'] ? $state['since'] : '1970-01-01 00:00:00', (int) $size ) );
+		}
 	} else {
 		if ( ! $state['total'] ) {
 			$state['total'] = (int) $wpdb->get_var(
@@ -175,7 +196,25 @@ function horsetools_scan_batch( $size = 25 ) {
 
 	if ( $state['done'] ) {
 		if ( $n ) {
-			$state['since'] = current_time( 'mysql' );
+			$last = $rows[ $n - 1 ];
+			if ( $n >= $size && isset( $last->post_modified ) && '' !== (string) $last->post_modified && isset( $last->ID ) && (int) $last->ID > 0 ) {
+				$state['since']  = (string) $last->post_modified;
+				$state['tie_ts'] = (string) $last->post_modified;
+				$state['tie_id'] = (int) $last->ID;
+			} else {
+				$now             = current_time( 'mysql' );
+				$last_ts         = isset( $last->post_modified ) ? (string) $last->post_modified : '';
+				$floor           = $last_ts >= $state['tie_ts'] ? $last_ts : $state['tie_ts'];
+				$state['since']  = ( '' !== $floor && $now < $floor ) ? $floor : $now;
+				$state['tie_ts'] = '';
+				$state['tie_id'] = 0;
+			}
+			update_option( HORSETOOLS_SCAN_STATE, $state, false );
+		} elseif ( $state['tie_id'] > 0 || '' !== $state['tie_ts'] ) {
+			$now             = current_time( 'mysql' );
+			$state['since']  = ( '' !== $state['tie_ts'] && $now < $state['tie_ts'] ) ? $state['tie_ts'] : $now;
+			$state['tie_ts'] = '';
+			$state['tie_id'] = 0;
 			update_option( HORSETOOLS_SCAN_STATE, $state, false );
 		}
 		return array( 'done' => true, 'offset' => $state['total'], 'total' => $state['total'], 'scanned' => $n );
@@ -183,8 +222,10 @@ function horsetools_scan_batch( $size = 25 ) {
 
 	$state['offset'] += $n;
 	if ( $n < $size ) {
-		$state['done']  = true;
-		$state['since'] = current_time( 'mysql' );
+		$state['done']   = true;
+		$state['since']  = current_time( 'mysql' );
+		$state['tie_ts'] = '';
+		$state['tie_id'] = 0;
 	}
 	update_option( HORSETOOLS_SCAN_STATE, $state, false );
 
@@ -243,9 +284,11 @@ add_action( 'admin_init', 'horsetools_scan_tick', 20 );
 add_action( 'wp_ajax_horsetools_scan_rescan', 'horsetools_scan_rescan_ajax' );
 function horsetools_scan_rescan_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'message' => __( 'Forbidden', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_scan', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_scan', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 	horsetools_scan_reset();
 	wp_send_json_success();
 }
@@ -274,18 +317,29 @@ function horsetools_scan_rescan_button( $why = '' ) {
 	(function(){
 		if (window.htRescanBound) { return; }
 		window.htRescanBound = true;
+		var errFallback = <?php echo wp_json_encode( __( 'Could not start the rescan.', 'horse-tools' ) ); ?>;
 		document.addEventListener('click', function (e) {
 			var b = e.target && e.target.closest ? e.target.closest('#ht-rescan') : null;
 			if (!b || b.disabled) { return; }
 			b.disabled = true;
 			var out = document.getElementById('ht-rescan-out');
-			if (out) { out.textContent = <?php echo wp_json_encode( __( 'Starting…', 'horse-tools' ) ); ?>; }
+			if (out) { out.style.color = ''; out.textContent = <?php echo wp_json_encode( __( 'Starting…', 'horse-tools' ) ); ?>; }
 			fetch(ajaxurl, {method:'POST', credentials:'same-origin',
 				headers:{'Content-Type':'application/x-www-form-urlencoded'},
 				body:'action=horsetools_scan_rescan&nonce=' + encodeURIComponent(b.dataset.nonce)})
-			.then(function (r) { return r.json(); })
-			.then(function () { location.reload(); })
-			.catch(function () { b.disabled = false; });
+			.then(function (r) { return r.text().then(function (t) { try { return {ok: r.ok, json: JSON.parse(t)}; } catch (err) { return {ok: false, json: null}; } }); })
+			.then(function (p) {
+				if (p.ok && p.json && p.json.success) { location.reload(); return; }
+				b.disabled = false;
+				if (out) {
+					out.style.color = '#c0392b';
+					out.textContent = (p.json && p.json.data && p.json.data.message) ? p.json.data.message : errFallback;
+				}
+			})
+			.catch(function () {
+				b.disabled = false;
+				if (out) { out.style.color = '#c0392b'; out.textContent = errFallback; }
+			});
 		});
 	})();
 	</script>

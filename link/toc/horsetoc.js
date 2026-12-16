@@ -9,7 +9,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const headingsSelector = tocPlaceholder.getAttribute("data-h");
     const headingsnumber = tocPlaceholder.getAttribute("data-on");
 	const headingsicon = tocPlaceholder.getAttribute("data-ico");
-    if (!headingsSelector) return;
+    if (!headingsSelector || !articleContent) return;
     const headings = articleContent.querySelectorAll(headingsSelector);
     if (headings.length === 0) {
         tocMain.style.display = 'none';
@@ -41,10 +41,11 @@ document.addEventListener("DOMContentLoaded", function () {
 		return text || "toc-" + index;
 	}
     const usedIds = {};
+    let itemPos = 1;
 
     headings.forEach((heading, index) => {
         if (heading.textContent.trim() === "") return;
-        if (heading.textContent === "Table of Contents") return;
+        if (heading.textContent.trim() === "Table of Contents") return;
         // Lấy level dựa trên thẻ tiêu đề
         const level = levelsMap[heading.tagName];
         counters[level]++;
@@ -80,14 +81,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
         ItemList.push({
             "@type": "ListItem",
-            "position": index + 1,
+            "position": itemPos++,
             "name": heading.textContent,
             "item": window.location.href.split("#")[0] + `#${heading.id}`
         });
 
         link.addEventListener("click", function (event) {
             event.preventDefault();
-            const targetHeading = document.querySelector(this.getAttribute("href"));
+            const targetHeading = document.getElementById(uniqueId);
+            if (!targetHeading) return;
             const offset = 50;
             const elementPosition = targetHeading.getBoundingClientRect().top;
             const startPosition = window.pageYOffset;
@@ -116,6 +118,10 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
+    if (ItemList.length === 0) {
+        tocMain.style.display = 'none';
+        return;
+    }
     const jsonLdScript = document.createElement("script");
     jsonLdScript.type = "application/ld+json";
     jsonLdScript.textContent = JSON.stringify({
@@ -206,9 +212,8 @@ document.addEventListener("DOMContentLoaded", function () {
 			tocTitHi.innerHTML = horseiconan; 
 		}
 	}
-	window.onload = function() {
-		initTocIcon();
-	};
+	initTocIcon();
+	window.addEventListener("load", initTocIcon);
 	if (tocTitHi) {
 		tocTitHi.addEventListener("click", function () {
 			toclisthi();

@@ -1,4 +1,5 @@
 document.addEventListener("DOMContentLoaded", function() {
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
     const darkReaderConfig = {
         brightness: 90,
         contrast: 105,
@@ -22,9 +23,9 @@ document.addEventListener("DOMContentLoaded", function() {
     }
     if (isNightTime()) {
         DarkReader.enable(darkReaderConfig);
-        localStorage.setItem('darkmode', 'enabled');
+        safeSet('darkmode', 'enabled');
     } else {
         DarkReader.disable();
-        localStorage.setItem('darkmode', 'disabled');
+        safeSet('darkmode', 'disabled');
     }
 });

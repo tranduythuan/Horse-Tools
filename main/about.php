@@ -10,21 +10,21 @@ function horsetools_about_options_page() {
 	  <div class="ht-box">
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer" aria-label="Horse Tools">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-bomb"></i> <?php _e('ABOUT', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-database"></i> <?php _e('DATABASE', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-bomb" aria-hidden="true"></i> <?php esc_html_e( 'ABOUT', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-database" aria-hidden="true"></i> <?php esc_html_e( 'DATABASE', 'horse-tools' ); ?></button>
 		</div>
-		<div class="ht-main">
+		<div class="ht-main ht-main-nosubmit">
 			<!-- about web -->
-			<div class="sotab-box htbox" id="tab1" style="margin-bottom:-60px;">
-				<?php include( HORSETOOLS_DIR . 'main/page/ht-about1.php'); ?> 
+			<div class="sotab-box htbox" id="tab1">
+				<?php include( HORSETOOLS_DIR . 'main/page/ht-about1.php' ); ?>
 			</div>
 			<!-- about database -->
-			<div class="sotab-box htbox" id="tab2" style="display:none;margin-bottom:-60px;">
-				<?php include( HORSETOOLS_DIR . 'main/page/ht-about2.php'); ?> 
+			<div class="sotab-box htbox" id="tab2" style="display:none">
+				<?php include( HORSETOOLS_DIR . 'main/page/ht-about2.php' ); ?>
 			</div>
 		</div>
 	  </div>
@@ -34,11 +34,11 @@ function horsetools_about_options_page() {
 	</div>
 	<?php
 	// style horsetools
-	require_once( HORSETOOLS_DIR . 'main/style.php');
+	require_once( HORSETOOLS_DIR . 'main/style.php' );
 	echo ob_get_clean();
 }
 function horsetools_about_options_link() {
-	add_submenu_page ('horsetools-options', 'About', '<i class="ti ti-bomb" style="width:20px;"></i> '. __('About', 'horse-tools'), 'manage_options', 'horsetools-about-options', 'horsetools_about_options_page');
+	add_submenu_page( 'horsetools-options', __( 'About', 'horse-tools' ), '<i class="ti ti-bomb" style="width:20px;" aria-hidden="true"></i> ' . esc_html__( 'About', 'horse-tools' ), 'manage_options', 'horsetools-about-options', 'horsetools_about_options_page' );
 }
 add_action('admin_menu', 'horsetools_about_options_link');
 

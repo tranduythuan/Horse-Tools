@@ -13,13 +13,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_shortcode_options;
 ?>
 			<div class="ht-card ht-snip" data-nonce="<?php echo esc_attr( wp_create_nonce( 'horsetools_snip' ) ); ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			  <h3><i class="ti ti-file-code"></i> <?php _e('Custom shortcodes (snippets)', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Create a named block of HTML/CSS/JS and drop it anywhere with [ht-snippet name="your-name"]. Placeholders {{param}} or %%param%% are filled from the shortcode’s attributes, plus built-ins: currentyear, currentdate, postid, posttitle, sitename, siteurl.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-file-code"></i> <?php esc_html_e( 'Custom shortcodes (snippets)', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Create a named block of HTML/CSS/JS and drop it anywhere with [ht-snippet name="your-name"]. Placeholders {{param}} or %%param%% are filled from the shortcode’s attributes, plus built-ins: currentyear, currentdate, postid, posttitle, sitename, siteurl.', 'horse-tools' ); ?></p>
 
 				<p><input type="text" id="ht-snip-name" class="ht-input-big" placeholder="<?php esc_attr_e( 'Name — letters, numbers, dashes (e.g. call-to-action)', 'horse-tools' ); ?>" /></p>
 				<p><input type="text" id="ht-snip-title" class="ht-input-big" placeholder="<?php esc_attr_e( 'Display name (shown in the list)', 'horse-tools' ); ?>" /></p>
 				<p><input type="text" id="ht-snip-desc" class="ht-input-big" placeholder="<?php esc_attr_e( 'Description (for your reference)', 'horse-tools' ); ?>" /></p>
-				<div class="ht-howto"><i class="ti ti-info-circle"></i><span><?php _e( 'Write your block just like a post: type text and use the toolbar to insert links, images and formatting. Need raw HTML/CSS/JS? Switch to the “Text” tab. Placeholders like {{url}} still work in both.', 'horse-tools' ); ?></span></div>
+				<div class="ht-howto"><i class="ti ti-info-circle"></i><span><?php esc_html_e( 'Write your block just like a post: type text and use the toolbar to insert links, images and formatting. Need raw HTML/CSS/JS? Switch to the “Text” tab. Placeholders like {{url}} still work in both.', 'horse-tools' ); ?></span></div>
 				<div class="ht-snip-editor">
 				<?php
 				wp_editor( '', 'htsnippetbody', array(
@@ -35,23 +35,23 @@ global $horsetools_shortcode_options;
 				</div>
 
 				<details class="ht-snip-adv">
-					<summary><i class="ti ti-adjustments"></i> <?php _e( 'Advanced options — device, visitors, schedule, tags (optional)', 'horse-tools' ); ?></summary>
+					<summary><i class="ti ti-adjustments"></i> <?php esc_html_e( 'Advanced options — device, visitors, schedule, tags (optional)', 'horse-tools' ); ?></summary>
 				<div class="ht-snip-opts">
-					<label><span><?php _e( 'Enabled', 'horse-tools' ); ?></span>
-						<select id="ht-snip-on"><option value="1"><?php _e( 'Yes', 'horse-tools' ); ?></option><option value="0"><?php _e( 'No (temporarily off)', 'horse-tools' ); ?></option></select></label>
-					<label><span><?php _e( 'Hide from administrators', 'horse-tools' ); ?></span>
-						<select id="ht-snip-noadmin"><option value="0"><?php _e( 'No', 'horse-tools' ); ?></option><option value="1"><?php _e( 'Yes — preview as a visitor', 'horse-tools' ); ?></option></select></label>
-					<label><span><?php _e( 'Show on devices', 'horse-tools' ); ?></span>
-						<select id="ht-snip-device"><option value=""><?php _e( 'All devices', 'horse-tools' ); ?></option><option value="desktop"><?php _e( 'Desktop only', 'horse-tools' ); ?></option><option value="mobile"><?php _e( 'Mobile only', 'horse-tools' ); ?></option></select></label>
-					<label><span><?php _e( 'Show to', 'horse-tools' ); ?></span>
-						<select id="ht-snip-login"><option value=""><?php _e( 'Everyone', 'horse-tools' ); ?></option><option value="in"><?php _e( 'Logged-in users', 'horse-tools' ); ?></option><option value="out"><?php _e( 'Logged-out visitors', 'horse-tools' ); ?></option></select></label>
-					<label><span><?php _e( 'Minimum role', 'horse-tools' ); ?></span>
-						<select id="ht-snip-role"><option value=""><?php _e( 'Any', 'horse-tools' ); ?></option><option value="subscriber">Subscriber+</option><option value="contributor">Contributor+</option><option value="author">Author+</option><option value="editor">Editor+</option><option value="administrator">Administrator</option></select></label>
-					<label><span><?php _e( 'Tags (comma separated)', 'horse-tools' ); ?></span>
+					<label><span><?php esc_html_e( 'Enabled', 'horse-tools' ); ?></span>
+						<select id="ht-snip-on"><option value="1"><?php esc_html_e( 'Yes', 'horse-tools' ); ?></option><option value="0"><?php esc_html_e( 'No (temporarily off)', 'horse-tools' ); ?></option></select></label>
+					<label><span><?php esc_html_e( 'Hide from administrators', 'horse-tools' ); ?></span>
+						<select id="ht-snip-noadmin"><option value="0"><?php esc_html_e( 'No', 'horse-tools' ); ?></option><option value="1"><?php esc_html_e( 'Yes — preview as a visitor', 'horse-tools' ); ?></option></select></label>
+					<label><span><?php esc_html_e( 'Show on devices', 'horse-tools' ); ?></span>
+						<select id="ht-snip-device"><option value=""><?php esc_html_e( 'All devices', 'horse-tools' ); ?></option><option value="desktop"><?php esc_html_e( 'Desktop only', 'horse-tools' ); ?></option><option value="mobile"><?php esc_html_e( 'Mobile only', 'horse-tools' ); ?></option></select></label>
+					<label><span><?php esc_html_e( 'Show to', 'horse-tools' ); ?></span>
+						<select id="ht-snip-login"><option value=""><?php esc_html_e( 'Everyone', 'horse-tools' ); ?></option><option value="in"><?php esc_html_e( 'Logged-in users', 'horse-tools' ); ?></option><option value="out"><?php esc_html_e( 'Logged-out visitors', 'horse-tools' ); ?></option></select></label>
+					<label><span><?php esc_html_e( 'Minimum role', 'horse-tools' ); ?></span>
+						<select id="ht-snip-role"><option value=""><?php esc_html_e( 'Any', 'horse-tools' ); ?></option><option value="subscriber"><?php esc_html_e( 'Subscriber+', 'horse-tools' ); ?></option><option value="contributor"><?php esc_html_e( 'Contributor+', 'horse-tools' ); ?></option><option value="author"><?php esc_html_e( 'Author+', 'horse-tools' ); ?></option><option value="editor"><?php esc_html_e( 'Editor+', 'horse-tools' ); ?></option><option value="administrator"><?php esc_html_e( 'Administrator', 'horse-tools' ); ?></option></select></label>
+					<label><span><?php esc_html_e( 'Tags (comma separated)', 'horse-tools' ); ?></span>
 						<input type="text" id="ht-snip-tags" placeholder="<?php esc_attr_e( 'e.g. contact, promo', 'horse-tools' ); ?>" /></label>
-					<label><span><?php _e( 'Show from', 'horse-tools' ); ?></span>
+					<label><span><?php esc_html_e( 'Show from', 'horse-tools' ); ?></span>
 						<input type="date" id="ht-snip-from" /></label>
-					<label><span><?php _e( 'Show until', 'horse-tools' ); ?></span>
+					<label><span><?php esc_html_e( 'Show until', 'horse-tools' ); ?></span>
 						<input type="date" id="ht-snip-to" /></label>
 				</div>
 				</details>
@@ -66,32 +66,32 @@ global $horsetools_shortcode_options;
 						<?php if ( '' === $ht_php_why ) : ?>
 							<?php if ( 'file_edit' === horsetools_php_notice_reason() ) : ?>
 								<p class="ht-note"><i class="ti ti-info-circle"></i>
-									<?php _e( 'This site has WordPress\'s built-in file editor switched off (DISALLOW_FILE_EDIT) — good. PHP snippets still work, because they carry their own protections: two-factor unlock, a syntax check before saving, auto-disable on a crash, and code signing. To switch them off as well, add HORSETOOLS_NO_PHP to wp-config.php.', 'horse-tools' ); ?></p>
+									<?php esc_html_e( 'This site has WordPress\'s built-in file editor switched off (DISALLOW_FILE_EDIT) — good. PHP snippets still work, because they carry their own protections: two-factor unlock, a syntax check before saving, auto-disable on a crash, and code signing. To switch them off as well, add HORSETOOLS_NO_PHP to wp-config.php.', 'horse-tools' ); ?></p>
 							<?php endif; ?>
 							<label class="ht-php-toggle">
 								<input type="checkbox" id="ht-snip-php" />
-								<b><?php _e( 'Run this snippet as PHP', 'horse-tools' ); ?></b>
+								<b><?php esc_html_e( 'Run this snippet as PHP', 'horse-tools' ); ?></b>
 							</label>
 							<div id="ht-snip-php-box" hidden>
 								<div id="ht-snip-php-lock" <?php echo horsetools_php_unlocked() ? 'hidden' : ''; ?>>
 									<p class="ht-note"><i class="ti ti-lock"></i>
-										<?php _e( 'PHP runs with full access to your site, so it stays locked. Enter a current code from your authenticator to unlock it for 15 minutes.', 'horse-tools' ); ?></p>
+										<?php esc_html_e( 'PHP runs with full access to your site, so it stays locked. Enter a current code from your authenticator to unlock it for 15 minutes.', 'horse-tools' ); ?></p>
 									<p>
 										<input type="text" id="ht-snip-php-code" inputmode="numeric" autocomplete="off"
 											placeholder="<?php esc_attr_e( '6-digit code', 'horse-tools' ); ?>" style="width:130px" />
-										<button type="button" class="ht-priv-btn" id="ht-snip-php-unlock"><i class="ti ti-lock-open"></i> <?php _e( 'Unlock', 'horse-tools' ); ?></button>
+										<button type="button" class="ht-priv-btn" id="ht-snip-php-unlock"><i class="ti ti-lock-open"></i> <?php esc_html_e( 'Unlock', 'horse-tools' ); ?></button>
 									</p>
 								</div>
 								<div id="ht-snip-php-fields" <?php echo horsetools_php_unlocked() ? '' : 'hidden'; ?>>
 									<p class="ht-note"><i class="ti ti-bulb"></i>
-										<?php _e( 'Write plain PHP — no opening tag needed. The code is checked for syntax errors before it is saved, and if it ever crashes a page Horse Tools switches it off automatically.', 'horse-tools' ); ?></p>
-									<label><span><?php _e( 'Where it runs', 'horse-tools' ); ?></span>
+										<?php esc_html_e( 'Write plain PHP — no opening tag needed. The code is checked for syntax errors before it is saved, and if it ever crashes a page Horse Tools switches it off automatically.', 'horse-tools' ); ?></p>
+									<label><span><?php esc_html_e( 'Where it runs', 'horse-tools' ); ?></span>
 										<select id="ht-snip-php-hook">
 											<?php foreach ( horsetools_php_hooks_allowed() as $k => $label ) : ?>
 												<option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $label ); ?></option>
 											<?php endforeach; ?>
 										</select></label>
-									<label><span><?php _e( 'Side of the site', 'horse-tools' ); ?></span>
+									<label><span><?php esc_html_e( 'Side of the site', 'horse-tools' ); ?></span>
 										<select id="ht-snip-php-scope">
 											<?php foreach ( horsetools_php_scopes_allowed() as $k => $label ) : ?>
 												<option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $label ); ?></option>
@@ -117,17 +117,17 @@ global $horsetools_shortcode_options;
 				<?php endif; ?>
 
 				<p class="ht-snip-actions">
-					<button type="button" class="ht-priv-btn" id="ht-snip-save"><i class="ti ti-device-floppy"></i> <?php _e( 'Save snippet', 'horse-tools' ); ?></button>
-					<button type="button" class="ht-priv-btn" id="ht-snip-clear"><i class="ti ti-eraser"></i> <?php _e( 'New / clear', 'horse-tools' ); ?></button>
-					<button type="button" class="ht-priv-btn" id="ht-snip-import"><i class="ti ti-download"></i> <?php _e( 'Import from Shortcoder', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-save"><i class="ti ti-device-floppy"></i> <?php esc_html_e( 'Save snippet', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-clear"><i class="ti ti-eraser"></i> <?php esc_html_e( 'New / clear', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-import"><i class="ti ti-download"></i> <?php esc_html_e( 'Import from Shortcoder', 'horse-tools' ); ?></button>
 				</p>
 				<div id="ht-snip-msg"></div>
 
 				<div class="ht-snip-filter">
 					<label class="ht-snip-search-l"><i class="ti ti-search"></i>
 						<input type="search" id="ht-snip-search" placeholder="<?php esc_attr_e( 'Search snippets by name, description or tag…', 'horse-tools' ); ?>" autocomplete="off" /></label>
-					<label><i class="ti ti-tags"></i> <?php _e( 'Tag', 'horse-tools' ); ?>
-						<select id="ht-snip-tagfilter"><option value=""><?php _e( 'All snippets', 'horse-tools' ); ?></option></select></label>
+					<label><i class="ti ti-tags"></i> <?php esc_html_e( 'Tag', 'horse-tools' ); ?>
+						<select id="ht-snip-tagfilter"><option value=""><?php esc_html_e( 'All snippets', 'horse-tools' ); ?></option></select></label>
 					<span id="ht-snip-countlbl" class="ht-snip-countlbl"></span>
 				</div>
 				<div id="ht-snip-list"></div>
@@ -139,8 +139,8 @@ global $horsetools_shortcode_options;
 			</div>
 
 			<div class="ht-card">
-			  <h3><i class="ti ti-arrows-shuffle"></i> <?php _e('Where shortcodes run', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('WordPress runs shortcodes in post content by default. Turn these on to run them elsewhere too. (Saved with the SAVE button at the bottom.)', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-arrows-shuffle"></i> <?php esc_html_e( 'Where shortcodes run', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'WordPress runs shortcodes in post content by default. Turn these on to run them elsewhere too. (Saved with the SAVE button at the bottom.)', 'horse-tools' ); ?></p>
 				<?php horsetools_toggle( 'shortcode-inwidget', __( 'Run shortcodes in widgets', 'horse-tools' ), array( 'module' => 'shortcode', 'tab' => 'SNIPPETS', 'section' => 'Where shortcodes run' ) ); ?>
 				<?php horsetools_toggle( 'shortcode-inexcerpt', __( 'Run shortcodes in excerpts', 'horse-tools' ), array( 'module' => 'shortcode', 'tab' => 'SNIPPETS', 'section' => 'Where shortcodes run' ) ); ?>
 				<?php horsetools_toggle( 'shortcode-inmenu', __( 'Run shortcodes in menu items', 'horse-tools' ), array( 'module' => 'shortcode', 'tab' => 'SNIPPETS', 'section' => 'Where shortcodes run' ) ); ?>
@@ -148,19 +148,19 @@ global $horsetools_shortcode_options;
 			</div>
 
 			<div class="ht-card ht-snip2" data-nonce="<?php echo esc_attr( wp_create_nonce( 'horsetools_snip' ) ); ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			  <h3><i class="ti ti-search"></i> <?php _e('Find where a shortcode is used', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Type any shortcode name (without brackets) to list the posts and pages that contain it — handy before you change or remove one.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-search"></i> <?php esc_html_e( 'Find where a shortcode is used', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Type any shortcode name (without brackets) to list the posts and pages that contain it — handy before you change or remove one.', 'horse-tools' ); ?></p>
 				<p class="ht-snip-actions">
 					<input type="text" id="ht-snip-usage-tag" class="ht-input-big" style="max-width:280px" placeholder="<?php esc_attr_e( 'e.g. sc, ht-snippet, vip', 'horse-tools' ); ?>" />
-					<button type="button" class="ht-priv-btn" id="ht-snip-usage-btn"><i class="ti ti-search"></i> <?php _e( 'Find usage', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-usage-btn"><i class="ti ti-search"></i> <?php esc_html_e( 'Find usage', 'horse-tools' ); ?></button>
 				</p>
 				<div id="ht-snip-usage-out"></div>
 
-			  <h3 style="margin-top:22px"><i class="ti ti-replace"></i> <?php _e('Convert Shortcoder tags', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Rewrite every [sc …] tag in your content to [ht-snippet …], keeping all attributes. Preview first; applying edits post content, so take a backup. Tip: you don’t have to convert — imported snippets already answer [sc …] once Shortcoder is deactivated.', 'horse-tools'); ?></p>
+			  <h3 style="margin-top:22px"><i class="ti ti-replace"></i> <?php esc_html_e( 'Convert Shortcoder tags', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Rewrite every [sc …] tag in your content to [ht-snippet …], keeping all attributes. Preview first; applying edits post content, so take a backup. Tip: you don’t have to convert — imported snippets already answer [sc …] once Shortcoder is deactivated.', 'horse-tools' ); ?></p>
 				<p class="ht-snip-actions">
-					<button type="button" class="ht-priv-btn" id="ht-snip-rep-preview"><i class="ti ti-eye"></i> <?php _e( 'Preview', 'horse-tools' ); ?></button>
-					<button type="button" class="ht-priv-btn" id="ht-snip-rep-apply" disabled><i class="ti ti-replace"></i> <?php _e( 'Convert now', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-rep-preview"><i class="ti ti-eye"></i> <?php esc_html_e( 'Preview', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-rep-apply" disabled><i class="ti ti-replace"></i> <?php esc_html_e( 'Convert now', 'horse-tools' ); ?></button>
 				</p>
 				<div id="ht-snip-rep-out"></div>
 			</div>
@@ -259,7 +259,8 @@ global $horsetools_shortcode_options;
 					showing: <?php echo wp_json_encode( __( '%1$d of %2$d', 'horse-tools' ) ); ?>,
 					/* translators: 1: current page, 2: number of pages. */
 					pageOf: <?php echo wp_json_encode( __( 'Page %1$d of %2$d', 'horse-tools' ) ); ?>,
-					gone: <?php echo wp_json_encode( __( 'That snippet no longer exists.', 'horse-tools' ) ); ?>
+					gone: <?php echo wp_json_encode( __( 'That snippet no longer exists.', 'horse-tools' ) ); ?>,
+					noAdmin: <?php echo wp_json_encode( __( 'no-admin', 'horse-tools' ) ); ?>
 				};
 				var COND = {
 					device: { desktop: <?php echo wp_json_encode( __( 'desktop', 'horse-tools' ) ); ?>, mobile: <?php echo wp_json_encode( __( 'mobile', 'horse-tools' ) ); ?> },
@@ -273,6 +274,24 @@ global $horsetools_shortcode_options;
 				var pager=$('ht-snip-pager'), pagelbl=$('ht-snip-pagelbl');
 
 				function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+				function copyText(text, onDone){
+					var fallback = function(){
+						var ta = document.createElement('textarea');
+						ta.value = text;
+						ta.setAttribute('readonly', '');
+						ta.style.position = 'fixed';
+						ta.style.opacity = '0';
+						document.body.appendChild(ta);
+						ta.select();
+						try { document.execCommand('copy'); if(onDone) onDone(); } catch(err){}
+						document.body.removeChild(ta);
+					};
+					if (navigator.clipboard && navigator.clipboard.writeText) {
+						navigator.clipboard.writeText(text).then(function(){ if(onDone) onDone(); }, fallback);
+					} else {
+						fallback();
+					}
+				}
 				function say(el,t,cls){ el.innerHTML = t ? '<div class="ht-snip-msg '+(cls||'')+'">'+esc(t)+'</div>' : ''; }
 				function post(data, done){
 					data.nonce = NONCE;
@@ -286,7 +305,7 @@ global $horsetools_shortcode_options;
 					if(s.device&&COND.device[s.device]) b+='<span class="ht-snip-badge">'+esc(COND.device[s.device])+'</span>';
 					if(s.login&&COND.login[s.login]) b+='<span class="ht-snip-badge">'+esc(COND.login[s.login])+'</span>';
 					if(s.role) b+='<span class="ht-snip-badge">'+esc(s.role)+'+</span>';
-					if(s.no_admin) b+='<span class="ht-snip-badge">no-admin</span>';
+					if(s.no_admin) b+='<span class="ht-snip-badge">'+esc(I18N.noAdmin)+'</span>';
 					if(s.date_from||s.date_to) b+='<span class="ht-snip-badge">'+esc((s.date_from||'…')+'→'+(s.date_to||'…'))+'</span>';
 					(s.tags||[]).forEach(function(t){ b+='<span class="ht-snip-tag">'+esc(t)+'</span>'; });
 					return b;
@@ -359,7 +378,7 @@ global $horsetools_shortcode_options;
 
 				list.addEventListener('click', function(e){
 					var c=e.target.closest('[data-copy]'), ed=e.target.closest('[data-edit]'), dl=e.target.closest('[data-del]');
-					if (c){ navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); c.textContent=I18N.copied; setTimeout(function(){ c.textContent=c.dataset.copy; },1000); return; }
+					if (c){ copyText(c.dataset.copy, function(){ c.textContent=I18N.copied; setTimeout(function(){ c.textContent=c.dataset.copy; },1000); }); return; }
 					// The body is fetched here, for this one snippet, rather than
 					// having been sitting in the page since it loaded.
 					if (ed){ post({action:'horsetools_snip_get',slug:ed.dataset.edit}, function(res){
@@ -466,19 +485,19 @@ global $horsetools_shortcode_options;
 			})();
 			</script>
 			<div class="ht-card ht-snip3" data-nonce="<?php echo esc_attr( wp_create_nonce( 'horsetools_snip' ) ); ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			  <h3><i class="ti ti-transfer"></i> <?php _e('Move snippets between sites', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Export downloads all your snippets as a .json file. Import merges a file from another site — existing snippets of the same name are kept, not overwritten.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-transfer"></i> <?php esc_html_e( 'Move snippets between sites', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Export downloads all your snippets as a .json file. Import merges a file from another site — existing snippets of the same name are kept, not overwritten.', 'horse-tools' ); ?></p>
 				<p class="ht-snip-actions">
-					<button type="button" class="ht-priv-btn" id="ht-snip-export"><i class="ti ti-file-download"></i> <?php _e( 'Export snippets (.json)', 'horse-tools' ); ?></button>
-					<button type="button" class="ht-priv-btn" id="ht-snip-import-btn"><i class="ti ti-file-upload"></i> <?php _e( 'Import snippets', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-export"><i class="ti ti-file-download"></i> <?php esc_html_e( 'Export snippets (.json)', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-snip-import-btn"><i class="ti ti-file-upload"></i> <?php esc_html_e( 'Import snippets', 'horse-tools' ); ?></button>
 					<input type="file" id="ht-snip-import-file" accept=".json,application/json" style="display:none" />
 				</p>
 				<div id="ht-snip-io-out"></div>
 			</div>
 
 			<div class="ht-card">
-			  <h3><i class="ti ti-list-search"></i> <?php _e('Shortcode reference', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Every Horse Tools shortcode. Click any example to copy it.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-list-search"></i> <?php esc_html_e( 'Shortcode reference', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Every Horse Tools shortcode. Click any example to copy it.', 'horse-tools' ); ?></p>
 				<?php
 				$horsetools_sc_ref = array(
 					__( 'Conditional & content', 'horse-tools' ) => array(
@@ -522,7 +541,7 @@ global $horsetools_shortcode_options;
 				?>
 			</div>
 			<style>
-			.ht-snip3 .ht-priv-btn,.ht-snip3 .ht-priv-btn{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #e0a800;color:#8a5a00;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+			.ht-snip3 .ht-priv-btn{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #e0a800;color:#8a5a00;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px}
 			.ht-snip3 .ht-priv-btn:hover{background:#fff9e6}
 			.ht-ref-group{margin-bottom:14px}
 			.ht-ref-group h4{margin:0 0 6px;font-size:13px;color:#8a5a00}
@@ -573,23 +592,40 @@ global $horsetools_shortcode_options;
 					reader.readAsText(f); file.value='';
 				});
 				// reference: click to copy
+				function copyRef(text, onDone){
+					var fallback = function(){
+						var ta = document.createElement('textarea');
+						ta.value = text;
+						ta.setAttribute('readonly', '');
+						ta.style.position = 'fixed';
+						ta.style.opacity = '0';
+						document.body.appendChild(ta);
+						ta.select();
+						try { document.execCommand('copy'); if(onDone) onDone(); } catch(err){}
+						document.body.removeChild(ta);
+					};
+					if(navigator.clipboard && navigator.clipboard.writeText){
+						navigator.clipboard.writeText(text).then(function(){ if(onDone) onDone(); }, fallback);
+					} else {
+						fallback();
+					}
+				}
 				document.querySelectorAll('.ht-ref-code').forEach(function(c){
 					c.addEventListener('click', function(){
 						var t = c.getAttribute('data-copy');
-						if(navigator.clipboard){ navigator.clipboard.writeText(t); }
-						c.classList.add('copied'); setTimeout(function(){ c.classList.remove('copied'); }, 900);
+						copyRef(t, function(){ c.classList.add('copied'); setTimeout(function(){ c.classList.remove('copied'); }, 900); });
 					});
 				});
 			})();
 			</script>
 			<div class="ht-card ht-snip4" data-nonce="<?php echo esc_attr( wp_create_nonce( 'horsetools_snip' ) ); ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			  <h3><i class="ti ti-plug-connected-x"></i> <?php _e('Leave another shortcode plugin', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Most snippet plugins store their snippets as a custom post type. Enter that post type to import them all as Horse Tools snippets — the other plugin is only read, never changed. After importing you can deactivate it and (for Shortcoder) your [sc …] tags keep working, or use “Convert” above.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-plug-connected-x"></i> <?php esc_html_e( 'Leave another shortcode plugin', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Most snippet plugins store their snippets as a custom post type. Enter that post type to import them all as Horse Tools snippets — the other plugin is only read, never changed. After importing you can deactivate it and (for Shortcoder) your [sc …] tags keep working, or use “Convert” above.', 'horse-tools' ); ?></p>
 				<p class="ht-snip-actions">
 					<input type="text" id="ht-cpt-input" class="ht-input-big" style="max-width:260px" placeholder="<?php esc_attr_e( 'post type, e.g. shortcoder', 'horse-tools' ); ?>" value="shortcoder" />
-					<button type="button" class="ht-priv-btn" id="ht-cpt-import"><i class="ti ti-download"></i> <?php _e( 'Import', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-cpt-import"><i class="ti ti-download"></i> <?php esc_html_e( 'Import', 'horse-tools' ); ?></button>
 				</p>
-				<p class="ht-note"><?php _e( 'Known post types:', 'horse-tools' ); ?>
+				<p class="ht-note"><?php esc_html_e( 'Known post types:', 'horse-tools' ); ?>
 					<a class="ht-cpt-preset" data-cpt="shortcoder">Shortcoder</a> ·
 					<a class="ht-cpt-preset" data-cpt="content_block">Content Blocks</a> ·
 					<a class="ht-cpt-preset" data-cpt="woody_snippet">Woody snippets</a>
@@ -598,8 +634,8 @@ global $horsetools_shortcode_options;
 			</div>
 
 			<div class="ht-card ht-scman" data-nonce="<?php echo esc_attr( wp_create_nonce( 'horsetools_snip' ) ); ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			  <h3><i class="ti ti-toggle-left"></i> <?php _e('Turn Horse Tools shortcodes on or off', 'horse-tools') ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Switch off any shortcode you do not use. A disabled shortcode simply stops rendering. This only affects Horse Tools shortcodes — never those from other plugins.', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-toggle-left"></i> <?php esc_html_e( 'Turn Horse Tools shortcodes on or off', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Switch off any shortcode you do not use. A disabled shortcode simply stops rendering. This only affects Horse Tools shortcodes — never those from other plugins.', 'horse-tools' ); ?></p>
 				<?php
 				$horsetools_sc_off = (array) get_option( 'horsetools_sc_disabled', array() );
 				foreach ( horsetools_sc_manageable() as $group => $tags ) {
@@ -612,7 +648,7 @@ global $horsetools_shortcode_options;
 				}
 				?>
 				<p class="ht-snip-actions">
-					<button type="button" class="ht-priv-btn" id="ht-scman-save"><i class="ti ti-device-floppy"></i> <?php _e( 'Save shortcode status', 'horse-tools' ); ?></button>
+					<button type="button" class="ht-priv-btn" id="ht-scman-save"><i class="ti ti-device-floppy"></i> <?php esc_html_e( 'Save shortcode status', 'horse-tools' ); ?></button>
 				</p>
 				<div id="ht-scman-out"></div>
 			</div>
@@ -667,7 +703,17 @@ global $horsetools_shortcode_options;
 							var dis = [];
 							man.querySelectorAll('.ht-scman-cb').forEach(function(cb){ if(!cb.checked){ dis.push(cb.value); } });
 							var b = 'action=horsetools_sc_disable_save&nonce='+encodeURIComponent(man.dataset.nonce)+dis.map(function(t){ return '&disabled[]='+encodeURIComponent(t); }).join('');
-							fetch(man.dataset.ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}).catch(function(){}).then(function(){ scForm.dataset.htScmanDone='1'; scForm.submit(); });
+							fetch(man.dataset.ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b})
+								.then(function(r){ return r.json(); })
+								.then(function(res){
+									if (res && res.success) {
+										scForm.dataset.htScmanDone='1';
+										scForm.submit();
+									} else {
+										say(mout, (res && res.data && res.data.msg) || I18N.fail, 'err');
+									}
+								})
+								.catch(function(){ say(mout, I18N.fail, 'err'); });
 						});
 					}
 					document.getElementById('ht-scman-save').addEventListener('click', function(){

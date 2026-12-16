@@ -9,7 +9,7 @@ Tags: all-in-one, contact-chat, shortcodes, security, seo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.50
+Stable tag: 1.3.51
 
 All-in-one WordPress toolkit: contact chat, shortcodes, security &amp; privacy, media optimisation, SEO, cleanup and more — in one plugin.
 
@@ -98,6 +98,12 @@ All bundled libraries are free/open-source under GPL-compatible licences, and th
 Apache-2.0 is compatible with the GPLv3, and Horse Tools is licensed "GPLv2 or later", so the combined distribution is fully licence-compliant.
 
 == Changelog ==
+
+= 1.3.51 =
+* **Security hardening across all 18 feature groups:** Added missing capability check + unlock rate limiting (`429`) to `horsetools_php_lock_ajax()`, standardized capability-before-nonce (`403` JSON) enforcement across all admin AJAX endpoints, eliminated DOM XSS sinks in admin & front-end scripts (`2scuri.php`, `htsc.js`, `horsegget.js`, `horsesearch.js`, `7mail.php`), enforced unconditional BOM-aware SVG sanitization (`inc/sanitize.php`, `inc/chat.php`), hardened SSRF boundaries (`redirection => 0` + IPv6 transition prefixes in `inc/http.php`), added CSV formula injection protection in PHP & JS, and replaced third-party `picsum.photos` background with a local CSS gradient.
+* **Stability, PHP 8.2+ type safety & backwards compatibility:** Hardened scalar/array option handling across all 14 `horsetools_*_settings` option groups (`T5-BUG-01..26`), normalized prepared SQL in `inc/horsetools.php`, fixed `main/export.php` group mapping (`clean`) and per-group import sanitization, completed `uninstall.php` cleanup (18 options, 3 folders, crons), restored missing admin JS handlers (Clean modal on Speed screen, 301/404 manager, Google Indexing, Windows-safe Debug Log viewer), hardened GD/Exif pipelines (`inc/media.php`), and resolved WordPress 6.7+ early translation loading in `inc/horsetools.php`.
+* **Performance & resource reduction:** Removed dead `link/lazysizes.min.js` (keeping native browser `decoding="async"`), conditionally loaded `link/index.js` and `jquery-modal` on the front end, scoped `upload-avatar.js`/`wp_enqueue_media()` to profile screens, routed AJAX modules lazily via `$horsetools_ajax_map` in `modal/modal.php`, scoped TOC & Ads to `is_singular()`, replaced PHP pixel loops in `inc/media.php` with C-native `IMG_FILTER_COLORIZE`, removed site-wide `wp_cache_flush()` in `inc/mail-dns.php`, switched live-search cache-busting to `filemtime()`, and bounded debug log tail reads.
+* **UI/UX, i18n & automated test coverage:** Standardized admin UI controls, deduplicated DOM IDs, expanded the language switcher to 14 entries, synchronized `lang/horse-tools.pot` (`1990` strings) and all 12 bundled `.po`/`.mo` translations to 100%, and added comprehensive unit, Tier-5 hardening (`511` checks) and 271-test E2E regression suites under `tools/`.
 
 = 1.3.50 =
 * **SEO — Automatic FAQ Schema overhaul:** Hardened Vietnamese/Unicode accent-insensitive folding without requiring `ext/intl`, expanded English & Vietnamese default keywords (`Frequently Asked Questions`, `Q&A`, `Q/A`, `F.A.Q`), added `O(N)` stack-based paired accordion shortcode parsing and support for `<details><summary>`, `<dl><dt><dd>`, `<table>`, bold `<p><strong>` Q&As, multi-section tracking and `post_title` fallback. Added false-positive/editorial-note guards, question deduplication, UTF-8 word-boundary truncation, broader foreign-schema conflict detection, `post_password_required()` / `is_embed()` guards, cache fingerprinting (`HORSETOOLS_FAQ_RULES = 5`), `faq-cats`/`faq-pages` scope alignment, AJAX loading in `modal/modal.php`, capability-before-nonce checks, numeric bounds for `faq-min` (`1..20`) and `faq-maxlen` (`80..5000`), `[ht-item]` shortcode schema fixes, and uninstall postmeta cleanup (`_ht_faq_ld`, `_ht_faq_stamp`).

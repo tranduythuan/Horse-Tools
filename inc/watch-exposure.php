@@ -210,10 +210,12 @@ function horsetools_exposure_probes() {
 
 	$out = array( 'total' => 0, 'last' => '', 'paths' => array() );
 	foreach ( $rows as $r ) {
-		$out['total']            += (int) $r->hits;
-		$out['paths'][ $r->url ]  = (int) $r->hits;
-		if ( $r->last_seen > $out['last'] ) {
-			$out['last'] = $r->last_seen;
+		$url              = (string) $r->url;
+		$last_seen        = (string) $r->last_seen;
+		$out['total']    += (int) $r->hits;
+		$out['paths'][ $url ] = (int) $r->hits;
+		if ( $last_seen > $out['last'] ) {
+			$out['last'] = $last_seen;
 		}
 	}
 	return $out;
@@ -234,6 +236,19 @@ function horsetools_exposure_status() {
 	}
 	$cached = get_transient( 'horsetools_exposure' );
 	if ( is_array( $cached ) ) {
+		if ( ! empty( $cached['found'] ) && is_array( $cached['found'] ) ) {
+			foreach ( $cached['found'] as $row ) {
+				$rel  = isset( $row['path'] ) ? (string) $row['path'] : '';
+				$full = ( '' !== $rel && 0 === strpos( $rel, 'wp-content/' ) )
+					? WP_CONTENT_DIR . '/' . substr( $rel, strlen( 'wp-content/' ) )
+					: ABSPATH . $rel;
+				if ( '' !== $rel && ! file_exists( $full ) ) {
+					$cached['found'] = horsetools_exposure_scan();
+					set_transient( 'horsetools_exposure', $cached, DAY_IN_SECONDS );
+					break;
+				}
+			}
+		}
 		$memo = $cached;
 	} else {
 		$memo = array(
@@ -267,9 +282,11 @@ function horsetools_exposure_notice() {
 
 	foreach ( $s['found'] as $row ) {
 		$probed = 0;
+		$path   = isset( $row['path'] ) ? (string) $row['path'] : '';
+		$needle = ( false !== strpos( $path, '/' ) ) ? $path : basename( $path );
 		foreach ( $s['probes']['paths'] as $url => $hits ) {
-			if ( false !== stripos( $url, basename( $row['path'] ) ) ) {
-				$probed += $hits;
+			if ( '' !== $needle && false !== stripos( (string) $url, $needle ) ) {
+				$probed += (int) $hits;
 			}
 		}
 		echo '<p style="margin:2px 0"><code>' . esc_html( $row['path'] ) . '</code> — ' . esc_html( $row['why'] );

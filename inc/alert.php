@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 function horsetools_alert_token() {
 	global $horsetools_options;
-	return isset( $horsetools_options['woo-tele11'] ) ? trim( (string) $horsetools_options['woo-tele11'] ) : '';
+	return ( isset( $horsetools_options['woo-tele11'] ) && is_scalar( $horsetools_options['woo-tele11'] ) ) ? trim( (string) $horsetools_options['woo-tele11'] ) : '';
 }
 
 /**
@@ -43,11 +43,11 @@ function horsetools_alert_token() {
  */
 function horsetools_alert_chat() {
 	global $horsetools_options;
-	$own = isset( $horsetools_options['watch-tg'] ) ? trim( (string) $horsetools_options['watch-tg'] ) : '';
+	$own = ( isset( $horsetools_options['watch-tg'] ) && is_scalar( $horsetools_options['watch-tg'] ) ) ? trim( (string) $horsetools_options['watch-tg'] ) : '';
 	if ( '' !== $own ) {
 		return $own;
 	}
-	$orders = isset( $horsetools_options['woo-tele12'] ) ? trim( (string) $horsetools_options['woo-tele12'] ) : '';
+	$orders = ( isset( $horsetools_options['woo-tele12'] ) && is_scalar( $horsetools_options['woo-tele12'] ) ) ? trim( (string) $horsetools_options['woo-tele12'] ) : '';
 	if ( '' !== $orders ) {
 		return $orders;
 	}
@@ -119,12 +119,15 @@ function horsetools_alert_channel() {
  */
 function horsetools_alert_target() {
 	if ( 'telegram' === horsetools_alert_channel() ) {
-		$chat = horsetools_alert_chat();
+		global $horsetools_options;
+		$chat     = horsetools_alert_chat();
+		$explicit = ( isset( $horsetools_options['watch-tg'] ) && is_scalar( $horsetools_options['watch-tg'] ) && '' !== trim( (string) $horsetools_options['watch-tg'] ) )
+			|| ( isset( $horsetools_options['woo-tele12'] ) && is_scalar( $horsetools_options['woo-tele12'] ) && '' !== trim( (string) $horsetools_options['woo-tele12'] ) );
 		// Where the chat came from matters as much as what it is. A site that
 		// never typed a chat ID anywhere is about to start receiving Telegram
 		// messages, and being told why is the difference between a feature and a
 		// surprise.
-		if ( $chat === horsetools_alert_paired_chat() ) {
+		if ( ! $explicit && $chat === horsetools_alert_paired_chat() ) {
 			/* translators: %s: Telegram chat ID. */
 			return sprintf( __( 'Telegram (chat %s — the one paired for two-factor recovery)', 'horse-tools' ), $chat );
 		}
@@ -132,7 +135,7 @@ function horsetools_alert_target() {
 		return sprintf( __( 'Telegram (chat %s)', 'horse-tools' ), $chat );
 	}
 	/* translators: %s: email address. */
-	return sprintf( __( 'Email to %s', 'horse-tools' ), get_option( 'admin_email' ) );
+	return sprintf( __( 'Email to %s', 'horse-tools' ), (string) get_option( 'admin_email' ) );
 }
 
 /**
@@ -230,8 +233,9 @@ function horsetools_alert_send( $text, $subject = '' ) {
  */
 function horsetools_alert_send_via( $channel, $text, $subject = '' ) {
 	if ( 'telegram' === $channel ) {
-		$r = wp_safe_remote_post(
-			'https://api.telegram.org/bot' . rawurlencode( horsetools_alert_token() ) . '/sendMessage',
+		$token = horsetools_alert_token();
+		$r     = wp_safe_remote_post(
+			'https://api.telegram.org/bot' . rawurlencode( $token ) . '/sendMessage',
 			array(
 				'timeout' => 10,
 				'body'    => array(
@@ -242,7 +246,12 @@ function horsetools_alert_send_via( $channel, $text, $subject = '' ) {
 			)
 		);
 		if ( is_wp_error( $r ) ) {
-			return $r;
+			$msg = (string) $r->get_error_message();
+			if ( '' !== $token ) {
+				$msg = str_replace( array( rawurlencode( $token ), $token ), '***', $msg );
+			}
+			$code = method_exists( $r, 'get_error_code' ) ? $r->get_error_code() : ( isset( $r->code ) ? $r->code : 'http' );
+			return new WP_Error( $code, $msg );
 		}
 		$code = (int) wp_remote_retrieve_response_code( $r );
 		$body = json_decode( (string) wp_remote_retrieve_body( $r ), true );
@@ -256,7 +265,7 @@ function horsetools_alert_send_via( $channel, $text, $subject = '' ) {
 		return new WP_Error( 'horsetools_alert_telegram', $why );
 	}
 
-	$to = get_option( 'admin_email' );
+	$to = (string) get_option( 'admin_email' );
 	if ( ! is_email( $to ) ) {
 		return new WP_Error( 'horsetools_alert_noaddr', __( 'This site has no valid admin email address.', 'horse-tools' ) );
 	}

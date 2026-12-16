@@ -176,7 +176,7 @@ function horsetools_salt_notice() {
 			</p>
 			<textarea readonly rows="9" class="large-text code" id="ht-salt-lines" onclick="this.select()"><?php echo esc_textarea( horsetools_salt_suggest() ); ?></textarea>
 			<p>
-				<button type="button" class="button" onclick="var t=document.getElementById('ht-salt-lines');t.select();document.execCommand('copy');this.textContent=<?php echo wp_json_encode( __( 'Copied', 'horse-tools' ) ); ?>;">
+				<button type="button" class="button" onclick="var t=document.getElementById('ht-salt-lines');t.select();document.execCommand('copy');this.textContent=<?php echo esc_attr( wp_json_encode( __( 'Copied', 'horse-tools' ) ) ); ?>;">
 					<?php esc_html_e( 'Copy all eight lines', 'horse-tools' ); ?>
 				</button>
 			</p>

@@ -15,9 +15,9 @@ function horsetools_ads_options_page() {
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-mouse"></i> <?php _e('CLICK', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-ad"></i> <?php _e('ADSENSE', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-file-check"></i> <?php _e('ADS.TXT', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-mouse"></i> <?php _e('CLICK', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-ad"></i> <?php _e('ADSENSE', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-file-check"></i> <?php _e('ADS.TXT', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -51,7 +51,7 @@ function horsetools_ads_options_page() {
 					'section' => 'Set up Adsense ads',
 				) ); ?>
 				<p>
-				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense11]" placeholder="<?php _e('Enter Adsense code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense11'])){echo esc_textarea($horsetools_ads_options['ads-sense11']);} ?></textarea>
+				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense11]" placeholder="<?php esc_attr_e('Enter Adsense code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense11']) && is_scalar($horsetools_ads_options['ads-sense11'])){echo esc_textarea($horsetools_ads_options['ads-sense11']);} ?></textarea>
 				</p>
 				<h4><?php _e('Option to display ads in custom posts', 'horse-tools') ?></h4>
 				<?php 
@@ -64,11 +64,12 @@ function horsetools_ads_options_page() {
 						continue;
 					}
 					?>
+					<p>
 					<label class="nut-switch">
-						<input type="checkbox" name="horsetools_ads_settings[posttype][]" value="<?php echo $post_type_object->name; ?>" <?php if (isset($horsetools_ads_options['posttype']) && in_array($post_type_object->name, $horsetools_ads_options['posttype'])) echo 'checked="checked"'; ?> />
+						<input type="checkbox" name="horsetools_ads_settings[posttype][]" value="<?php echo esc_attr($post_type_object->name); ?>" <?php if (isset($horsetools_ads_options['posttype']) && is_array($horsetools_ads_options['posttype']) && in_array($post_type_object->name, $horsetools_ads_options['posttype'], true)) echo 'checked="checked"'; ?> />
 						<span class="slider"></span>
 					</label>
-					<label class="ht-label-right"><?php echo $post_type_object->labels->name; ?></label>
+					<label class="ht-label-right"><?php echo esc_html( isset( $post_type_object->labels->name ) ? $post_type_object->labels->name : ( isset( $post_type_object->name ) ? $post_type_object->name : '' ) ); ?></label>
 					</p>
 					<?php
 				}
@@ -76,19 +77,19 @@ function horsetools_ads_options_page() {
 				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Select the custom post for which you want to show ads', 'horse-tools'); ?></p>
 				<h5><?php _e('Top and bottom positions', 'horse-tools') ?></h5>
 				<p>
-				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-p1]" placeholder="<?php _e('Add ads to the top of the article', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-p1'])){echo esc_textarea($horsetools_ads_options['ads-sense-p1']);} ?></textarea>
+				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-p1]" placeholder="<?php esc_attr_e('Add ads to the top of the article', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-p1']) && is_scalar($horsetools_ads_options['ads-sense-p1'])){echo esc_textarea($horsetools_ads_options['ads-sense-p1']);} ?></textarea>
 				</p>
 				<p>
-				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-p2]" placeholder="<?php _e('Add ads at the bottom of the article', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-p2'])){echo esc_textarea($horsetools_ads_options['ads-sense-p2']);} ?></textarea>
+				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-p2]" placeholder="<?php esc_attr_e('Add ads at the bottom of the article', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-p2']) && is_scalar($horsetools_ads_options['ads-sense-p2'])){echo esc_textarea($horsetools_ads_options['ads-sense-p2']);} ?></textarea>
 				</p>
 				<h5><?php _e('Custom position in posts', 'horse-tools') ?></h5>
 				<p>
-				<input class="ht-input-small" placeholder="<?php _e('Tag', 'horse-tools') ?>" name="horsetools_ads_settings[ads-sense-c1]" type="text" value="<?php if(!empty($horsetools_ads_options['ads-sense-c1'])){echo sanitize_text_field($horsetools_ads_options['ads-sense-c1']);} else {echo sanitize_text_field('p');} ?>"/>
-				<input class="ht-input-small" placeholder="<?php _e('Quantity', 'horse-tools') ?>" name="horsetools_ads_settings[ads-sense-c2]" type="number" value="<?php if(!empty($horsetools_ads_options['ads-sense-c2'])){echo sanitize_text_field($horsetools_ads_options['ads-sense-c2']);} else {echo sanitize_text_field('10');} ?>"/>
+				<input class="ht-input-small" placeholder="<?php esc_attr_e('Tag', 'horse-tools') ?>" name="horsetools_ads_settings[ads-sense-c1]" type="text" value="<?php if(!empty($horsetools_ads_options['ads-sense-c1']) && is_scalar($horsetools_ads_options['ads-sense-c1'])){echo esc_attr( sanitize_text_field($horsetools_ads_options['ads-sense-c1']) );} else {echo esc_attr( sanitize_text_field('p') );} ?>"/>
+				<input class="ht-input-small" placeholder="<?php esc_attr_e('Quantity', 'horse-tools') ?>" name="horsetools_ads_settings[ads-sense-c2]" type="number" value="<?php if(!empty($horsetools_ads_options['ads-sense-c2']) && is_scalar($horsetools_ads_options['ads-sense-c2'])){echo esc_attr( sanitize_text_field($horsetools_ads_options['ads-sense-c2']) );} else {echo esc_attr( sanitize_text_field('10') );} ?>"/>
 				</p>
 				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Enter the tag and tag number for the ad to appear', 'horse-tools'); ?></p>
 				<p>
-				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-c3]" placeholder="<?php _e('Add ads to custom post placement', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-c3'])){echo esc_textarea($horsetools_ads_options['ads-sense-c3']);} ?></textarea>
+				<textarea style="height:90px;" class="ht-code-textarea" name="horsetools_ads_settings[ads-sense-c3]" placeholder="<?php esc_attr_e('Add ads to custom post placement', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-sense-c3']) && is_scalar($horsetools_ads_options['ads-sense-c3'])){echo esc_textarea($horsetools_ads_options['ads-sense-c3']);} ?></textarea>
 				</p>
 			</div>
 			</div>
@@ -106,7 +107,7 @@ function horsetools_ads_options_page() {
 				<?php _e('For an Nginx server, if the ads.txt file already exists in the root directory of the website, it will prioritize the static file, so this function will not work. If you want to use it, you can either configure Nginx or delete the static file before proceeding', 'horse-tools'); ?>
 				</p>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_ads_settings[ads-adstxt2]" placeholder="<?php _e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-adstxt2'])){echo esc_textarea($horsetools_ads_options['ads-adstxt2']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_ads_settings[ads-adstxt2]" placeholder="<?php esc_attr_e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_ads_options['ads-adstxt2']) && is_scalar($horsetools_ads_options['ads-adstxt2'])){echo esc_textarea($horsetools_ads_options['ads-adstxt2']);} ?></textarea>
 				</p>
 			</div>
 			</div>

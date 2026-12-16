@@ -72,19 +72,19 @@ function horsetools_options_page() {
 
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer" aria-label="Horse Tools">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'ov-tab1')"><i class="ti ti-adjustments"></i> <?php _e( 'Overview', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'ov-tab1')"><i class="ti ti-adjustments" aria-hidden="true"></i> <?php esc_html_e( 'Overview', 'horse-tools' ); ?></button>
 		</div>
 
 		<div class="ht-main">
 			<div class="sotab-box htbox" id="ov-tab1">
 				<div class="ht-card">
-					<h2><?php _e( 'Overview', 'horse-tools' ); ?></h2>
-					<p class="ht-note"><i class="ti ti-bulb"></i>
-						<?php _e( 'Settings are grouped by what they do. Pick a group below, or search for a setting by name in the panel on the right.', 'horse-tools' ); ?>
+					<h2><?php esc_html_e( 'Overview', 'horse-tools' ); ?></h2>
+					<p class="ht-note"><i class="ti ti-bulb" aria-hidden="true"></i>
+						<?php esc_html_e( 'Settings are grouped by what they do. Pick a group below, or search for a setting by name in the panel on the right.', 'horse-tools' ); ?>
 					</p>
 					<div class="ht-grid-cards">
 						<?php foreach ( horsetools_groups() as $slug => $g ) : ?>
@@ -101,7 +101,7 @@ function horsetools_options_page() {
 
 	  </div>
 	  <div class="ht-sidebar">
-		<?php if ( function_exists( 'horsetools_health_card' ) ) { horsetools_health_card(); } ?>
+		<?php if ( function_exists( 'horsetools_health_card' ) && ( ! function_exists( 'horsetools_is_indexing' ) || ! horsetools_is_indexing() ) ) { horsetools_health_card(); } ?>
 	  </div>
 	</div>
 	</div>
@@ -112,9 +112,9 @@ function horsetools_options_page() {
 function horsetools_tool_add_options_link() {
 	global $horsetools_options;
 	$icon = horsetools_icon();
-	$name = !empty($horsetools_options['horsetools6']) ? $horsetools_options['horsetools6'] : 'Horse Tools';
-	add_menu_page($name, $name, 'manage_options', 'horsetools-options', 'horsetools_options_page', $icon, 70);
-	add_submenu_page('horsetools-options', $name, '<i class="ti ti-adjustments" style="width:20px;"></i> '. __('Overview', 'horse-tools'), 'manage_options', 'horsetools-options', '', 1);
+	$name = ( ! empty( $horsetools_options['horsetools6'] ) && is_scalar( $horsetools_options['horsetools6'] ) ) ? wp_strip_all_tags( (string) $horsetools_options['horsetools6'] ) : 'Horse Tools';
+	add_menu_page( $name, esc_html( $name ), 'manage_options', 'horsetools-options', 'horsetools_options_page', $icon, 70 );
+	add_submenu_page( 'horsetools-options', $name, '<i class="ti ti-adjustments" style="width:20px;" aria-hidden="true"></i> ' . esc_html__( 'Overview', 'horse-tools' ), 'manage_options', 'horsetools-options', '', 1 );
 }
 add_action('admin_menu', 'horsetools_tool_add_options_link');
 function horsetools_tool_register_settings() {

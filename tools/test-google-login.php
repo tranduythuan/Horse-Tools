@@ -74,10 +74,13 @@ function ht_case_reset( $woo = false ) {
 $src  = ht_extract_function( dirname( __DIR__ ) . '/inc/goo.php', 'horsetools_google_finish_login' );
 $src  = str_replace( 'exit;', 'return;', $src );          // let the harness continue
 $src  = str_replace( "class_exists( 'WooCommerce' )", 'class_exists_woo()', $src );
-$tmp  = __DIR__ . '/_extracted-finish-login.php';
+$tmp  = sys_get_temp_dir() . '/ht-extracted-finish-login-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) ) . '.php';
 file_put_contents( $tmp, "<?php\n" . $src . "\n" );
-require $tmp;
-unlink( $tmp );
+try {
+	require $tmp;
+} finally {
+	@unlink( $tmp );
+}
 
 /* -------------------------------------------------------------- the tests */
 

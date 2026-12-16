@@ -1,20 +1,28 @@
 // display none
 function getStyle(x, styleProp) {
-    if (x.currentStyle) {
-        var y = x.currentStyle[styleProp];
+    if (!x) {
+        return '';
     }
-    else if (window.getComputedStyle) {
-        var y = document.defaultView.getComputedStyle(x, null).getPropertyValue(styleProp);
+    var y = '';
+    if (x.currentStyle) {
+        y = x.currentStyle[styleProp];
+    }
+    else if (window.getComputedStyle && document.defaultView) {
+        y = document.defaultView.getComputedStyle(x, null).getPropertyValue(styleProp);
     }
     return y;
 }
 function htnone(e, div_name) {
-    var el = document.getElementById(div_name);
-    var display = el.style.display || getStyle(el, 'display');
-    el.style.display = (display == 'none') ? 'block' : 'none';
-    htnone.el = el;
-    if (e.stopPropagation) e.stopPropagation();
-    e.cancelBubble = true;
+    var el = div_name ? document.getElementById(div_name) : null;
+    if (el) {
+        var display = el.style.display || getStyle(el, 'display');
+        el.style.display = (display == 'none') ? 'block' : 'none';
+        htnone.el = el;
+    }
+    if (e) {
+        if (e.stopPropagation) e.stopPropagation();
+        e.cancelBubble = true;
+    }
     return false;
 }
 // link ngoai

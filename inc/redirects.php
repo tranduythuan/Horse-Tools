@@ -62,7 +62,7 @@ function horsetools_redirect_is_exempt() {
 	if ( strpos( $uri, '/wp-login.php' ) !== false || strpos( $uri, '/wp-admin' ) !== false ) {
 		return true;
 	}
-	$linklogin = !empty($horsetools_options['custom-chan11']) ? '/' . $horsetools_options['custom-chan11'] : '';
+	$linklogin = (!empty($horsetools_options['custom-chan11']) && is_scalar($horsetools_options['custom-chan11'])) ? '/' . (string) $horsetools_options['custom-chan11'] : '';
 	if ( '' !== $linklogin && strpos( $uri, $linklogin ) !== false ) {
 		return true;
 	}
@@ -72,9 +72,11 @@ function horsetools_redirect_is_exempt() {
 function horsetools_redirect_to_301() {
     global $horsetools_redirects_options, $horsetools_options;
 	// 301 full site
-	if (isset($horsetools_redirects_options['redi11']) && !empty($horsetools_redirects_options['redi12']) && ! horsetools_redirect_is_exempt()){
-		$linkout = $horsetools_redirects_options['redi12'];
-		ob_clean();
+	if (isset($horsetools_redirects_options['redi11']) && !empty($horsetools_redirects_options['redi12']) && is_scalar($horsetools_redirects_options['redi12']) && '' !== trim((string) $horsetools_redirects_options['redi12']) && ! horsetools_redirect_is_exempt()){
+		$linkout = (string) $horsetools_redirects_options['redi12'];
+		if ( ob_get_level() > 0 ) {
+			ob_clean();
+		}
 		nocache_headers();
 		// wp_redirect() applies wp_sanitize_redirect() and the wp_redirect
 		// filters; a raw header("Location: …") applies neither.
@@ -83,30 +85,56 @@ function horsetools_redirect_to_301() {
 	}
 	// 301 link line
 	if (isset($horsetools_redirects_options['redi1']) && !isset($horsetools_redirects_options['redi11'])){
-		if (is_array($horsetools_redirects_options) || is_object($horsetools_redirects_options)) {
+		if ( ! is_admin() && ! wp_doing_ajax() && ! wp_doing_cron() && (is_array($horsetools_redirects_options) || is_object($horsetools_redirects_options)) ) {
 			$redirects = array();
 			foreach ($horsetools_redirects_options as $key => $value) {
-				if (preg_match('/^rechan1(\d+)$/', $key, $matches)) {
-					$n = $matches[1];
-					$redirects[$horsetools_redirects_options['rechan1' . $n]] = $horsetools_redirects_options['rechan2' . $n];
+				if (preg_match('/^rechan1(\d+)$/', (string) $key, $matches)) {
+					if ( ! is_scalar( $value ) ) {
+						continue;
+					}
+					$n   = $matches[1];
+					$src = trim((string) $value);
+					if ('' === $src) {
+						continue;
+					}
+					$dst = (isset($horsetools_redirects_options['rechan2' . $n]) && is_scalar($horsetools_redirects_options['rechan2' . $n])) ? (string) $horsetools_redirects_options['rechan2' . $n] : '';
+					$redirects[$src] = $dst;
 				}
 			}
-			foreach ($redirects as $uri => $new_location) {
-				$request_uri_trimmed = rtrim($_SERVER['REQUEST_URI'], '/');
-				$uri_trimmed = rtrim(parse_url($uri, PHP_URL_PATH), '/'); 
-				if ($request_uri_trimmed === $uri_trimmed) {
-					ob_clean();
-					nocache_headers();
-					wp_redirect( empty($new_location) ? home_url() : $new_location, 301 );
-					exit();
+			if (!empty($redirects) && isset($_SERVER['REQUEST_URI'])) {
+				$req_raw  = rawurldecode((string) wp_unslash($_SERVER['REQUEST_URI']));
+				$req_path = wp_parse_url($req_raw, PHP_URL_PATH);
+				$req_path = is_string($req_path) ? rtrim($req_path, '/') : '';
+				foreach ($redirects as $uri => $new_location) {
+					$uri_path = wp_parse_url((string) $uri, PHP_URL_PATH);
+					if ( ! is_string( $uri_path ) || '' === $uri_path ) {
+						continue;
+					}
+					$uri_trimmed = rtrim($uri_path, '/');
+					if ('' !== $uri_trimmed && '/' !== $uri_trimmed[0]) {
+						$uri_trimmed = '/' . $uri_trimmed;
+					}
+					if ($req_path === $uri_trimmed) {
+						if ( ob_get_level() > 0 ) {
+							ob_clean();
+						}
+						nocache_headers();
+						wp_redirect( empty($new_location) ? home_url() : $new_location, 301 );
+						exit();
 					}
 				}
 			}
 		}
+	}
 	// code chuyen den 503 khi bao tri
 	if (isset($horsetools_redirects_options['redi3'])){
 		if ( ! horsetools_redirect_is_exempt() ) {
-			ob_clean();
+			if ( ob_get_level() > 0 ) {
+				ob_clean();
+			}
+			if ( function_exists( 'status_header' ) ) {
+				status_header( 503 );
+			}
 			header("Cache-Control: no-cache, no-store, must-revalidate");
 			header("Expires: Thu, 01 Jan 1970 00:00:00 GMT");
 			header("HTTP/1.1 503 Service Temporarily Unavailable");
@@ -126,7 +154,7 @@ function horsetools_redirect_404_to_home() {
 	// would otherwise build "//evil.com", a protocol-relative absolute URL that
 	// wp_redirect() honours. wp_safe_redirect() then confines the destination
 	// to this host regardless.
-	$target = !empty($horsetools_redirects_options['redi21'])
+	$target = (!empty($horsetools_redirects_options['redi21']) && is_scalar($horsetools_redirects_options['redi21']))
 		? '/' . ltrim( (string) $horsetools_redirects_options['redi21'], '/' )
 		: home_url();
     if (is_404()) {
@@ -134,7 +162,7 @@ function horsetools_redirect_404_to_home() {
         exit();
     }
 }
-add_action('template_redirect', 'horsetools_redirect_404_to_home');
+add_action('template_redirect', 'horsetools_redirect_404_to_home', 20);
 }
 
 /* =========================================================================
@@ -195,7 +223,7 @@ if ( isset( $horsetools_redirects_options['redi-autoslug'] ) ) {
 		}
 		// Repoint any existing rule that pointed at the old path (fix chains).
 		foreach ( $map as $k => $e ) {
-			if ( isset( $e['to'] ) && $e['to'] === $old ) {
+			if ( is_array( $e ) && isset( $e['to'] ) && $e['to'] === $old ) {
 				$map[ $k ]['to'] = $new;
 			}
 		}
@@ -206,7 +234,9 @@ if ( isset( $horsetools_redirects_options['redi-autoslug'] ) ) {
 		// Keep only the 500 most recent.
 		if ( count( $map ) > 500 ) {
 			uasort( $map, function ( $a, $b ) {
-				return ( $a['t'] ?? 0 ) <=> ( $b['t'] ?? 0 );
+				$ta = ( is_array( $a ) && isset( $a['t'] ) && is_scalar( $a['t'] ) ) ? (int) $a['t'] : 0;
+				$tb = ( is_array( $b ) && isset( $b['t'] ) && is_scalar( $b['t'] ) ) ? (int) $b['t'] : 0;
+				return $ta <=> $tb;
 			} );
 			$map = array_slice( $map, -500, null, true );
 		}
@@ -224,8 +254,8 @@ if ( isset( $horsetools_redirects_options['redi-autoslug'] ) ) {
 			return;
 		}
 		$path = horsetools_path_of( rawurldecode( (string) ( $_SERVER['REQUEST_URI'] ?? '' ) ) );
-		if ( isset( $map[ md5( $path ) ]['to'] ) && '' !== $map[ md5( $path ) ]['to'] ) {
-			$to = $map[ md5( $path ) ]['to'];
+		if ( isset( $map[ md5( $path ) ]['to'] ) && is_scalar( $map[ md5( $path ) ]['to'] ) && '' !== (string) $map[ md5( $path ) ]['to'] ) {
+			$to = (string) $map[ md5( $path ) ]['to'];
 			// A stored target is a local path or a permalink on this site.
 			wp_safe_redirect( horsetools_redirect_keep_query( $to ), 301 );
 			exit;
@@ -244,10 +274,21 @@ function horsetools_autoslug_list() {
 	if ( ! is_array( $map ) ) {
 		return array();
 	}
-	uasort( $map, function ( $a, $b ) {
-		return ( $b['t'] ?? 0 ) <=> ( $a['t'] ?? 0 );
+	$clean = array();
+	foreach ( $map as $k => $e ) {
+		if ( ! is_array( $e ) ) {
+			continue;
+		}
+		$clean[ $k ] = array(
+			'from' => ( isset( $e['from'] ) && is_scalar( $e['from'] ) ) ? (string) $e['from'] : '',
+			'to'   => ( isset( $e['to'] ) && is_scalar( $e['to'] ) ) ? (string) $e['to'] : '',
+			't'    => ( isset( $e['t'] ) && is_scalar( $e['t'] ) ) ? (int) $e['t'] : 0,
+		);
+	}
+	uasort( $clean, function ( $a, $b ) {
+		return $b['t'] <=> $a['t'];
 	} );
-	return $map;
+	return $clean;
 }
 
 /**
@@ -255,12 +296,14 @@ function horsetools_autoslug_list() {
  * unconditionally so the list stays manageable even after the feature is off.
  */
 function horsetools_autoslug_action_ajax() {
-	check_ajax_referer( 'horsetools_autoslug_action', 'security' );
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( 'forbidden', 403 );
 	}
-	$do  = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
-	$key = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : '';
+	if ( ! check_ajax_referer( 'horsetools_autoslug_action', 'security', false ) ) {
+		wp_send_json_error( 'Invalid security token.', 403 );
+	}
+	$do  = ( isset( $_POST['do'] ) && is_string( $_POST['do'] ) ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+	$key = ( isset( $_POST['key'] ) && is_string( $_POST['key'] ) ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : '';
 
 	if ( 'clear' === $do ) {
 		delete_option( 'horsetools_slug_redirects' );
@@ -420,24 +463,30 @@ function horsetools_404_recent( $limit = 100 ) {
  * Ignore / mark-redirected / delete / clear, from the log table.
  */
 function horsetools_404_action_ajax() {
-	check_ajax_referer( 'horsetools_404_action', 'security' );
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( 'forbidden', 403 );
 	}
+	if ( ! check_ajax_referer( 'horsetools_404_action', 'security', false ) ) {
+		wp_send_json_error( 'Invalid security token.', 403 );
+	}
 	global $wpdb;
 	$table = horsetools_404_table();
-	$do    = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
-	$id    = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+	$do    = ( isset( $_POST['do'] ) && is_string( $_POST['do'] ) ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+	$id    = ( isset( $_POST['id'] ) && is_scalar( $_POST['id'] ) ) ? absint( $_POST['id'] ) : 0;
+
+	if ( in_array( $do, array( 'ignore', 'redirected', 'delete' ), true ) && $id <= 0 ) {
+		wp_send_json_error( 'bad id', 400 );
+	}
 
 	switch ( $do ) {
 		case 'ignore':
-			$wpdb->update( $table, array( 'status' => 'ignored' ), array( 'id' => $id ) );
+			$wpdb->update( $table, array( 'status' => 'ignored' ), array( 'id' => $id ), array( '%s' ), array( '%d' ) );
 			break;
 		case 'redirected':
-			$wpdb->update( $table, array( 'status' => 'redirected' ), array( 'id' => $id ) );
+			$wpdb->update( $table, array( 'status' => 'redirected' ), array( 'id' => $id ), array( '%s' ), array( '%d' ) );
 			break;
 		case 'delete':
-			$wpdb->delete( $table, array( 'id' => $id ) );
+			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
 			break;
 		case 'clear':
 			$wpdb->query( "DELETE FROM {$table}" ); // phpcs:ignore WordPress.DB

@@ -11,12 +11,12 @@ function horsetools_gindex_options_page() {
 	  <div class="ht-box">
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-hand-finger"></i> <?php _e('INDEX', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-settings"></i> <?php _e('SETTING', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-hand-finger"></i> <?php esc_html_e('INDEX', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-settings"></i> <?php esc_html_e('SETTING', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -57,7 +57,7 @@ function horsetools_gindex_options_page() {
 					echo '</div>';
 				}
 				?>
-				<textarea style="height:500px" class="ht-code-textarea" name="horsetools_gindex_settings[url]" placeholder="<?php _e('Enter the url', 'horse-tools'); ?>"></textarea>
+				<textarea style="height:500px" class="ht-code-textarea" name="horsetools_gindex_settings[url]" placeholder="<?php esc_attr_e('Enter the url', 'horse-tools'); ?>"></textarea>
 				<div class="ht-index-nut">
 					<span class="index-action" data-action="update"><i class="ti ti-player-play"></i> <?php _e('INDEX', 'horse-tools'); ?></span>
 					<span class="index-action" data-action="delete"><i class="ti ti-trash"></i> <?php _e('DEL', 'horse-tools'); ?></span>
@@ -81,37 +81,40 @@ function horsetools_gindex_options_page() {
 					if ($post_type_object->name == 'attachment') {
 						continue;
 					}
+					$pt_id = 'ht-legacy-gindex-pt-' . sanitize_key($post_type_object->name);
 					?>
+					<p>
 					<label class="nut-switch">
-						<input type="checkbox" name="horsetools_gindex_settings[posttype][]" value="<?php echo $post_type_object->name; ?>" <?php if (isset($horsetools_gindex_options['posttype']) && in_array($post_type_object->name, $horsetools_gindex_options['posttype'])) echo 'checked="checked"'; ?> />
+						<input id="<?php echo esc_attr($pt_id); ?>" type="checkbox" name="horsetools_gindex_settings[posttype][]" value="<?php echo esc_attr($post_type_object->name); ?>" <?php if (isset($horsetools_gindex_options['posttype']) && is_array($horsetools_gindex_options['posttype']) && in_array($post_type_object->name, $horsetools_gindex_options['posttype'], true)) echo 'checked="checked"'; ?> />
 						<span class="slider"></span>
 					</label>
-					<label class="ht-label-right"><?php echo $post_type_object->labels->name; ?></label>
+					<label class="ht-label-right" for="<?php echo esc_attr($pt_id); ?>"><?php echo esc_html( isset( $post_type_object->labels->name ) ? $post_type_object->labels->name : ( isset( $post_type_object->name ) ? $post_type_object->name : '' ) ); ?></label>
 					</p>
 					<?php
 				}
 				?>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('The "Index Now" link will be added in the custom post management section to allow quick index submission', 'horse-tools'); ?></p>
-				<h4><?php _e('Add Google json code', 'horse-tools') ?></h4>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e('The "Index Now" link will be added in the custom post management section to allow quick index submission', 'horse-tools'); ?></p>
+				<h4><?php esc_html_e('Add Google json code', 'horse-tools'); ?></h4>
 				<div id="sortable-list">
 				<div data-id="1" class="ui-state-default ht-button-grid">
-				<textarea style="height:200px" class="ht-code-textarea" name="horsetools_gindex_settings[json1]" placeholder="<?php _e('Enter json', 'horse-tools'); ?>"><?php if(!empty($horsetools_gindex_options['json1'])){echo esc_textarea($horsetools_gindex_options['json1']);} ?></textarea>
+				<textarea style="height:200px" class="ht-code-textarea" name="horsetools_gindex_settings[json1]" placeholder="<?php esc_attr_e('Enter json', 'horse-tools'); ?>"><?php if(!empty($horsetools_gindex_options['json1']) && is_scalar($horsetools_gindex_options['json1'])){echo esc_textarea($horsetools_gindex_options['json1']);} ?></textarea>
 				</div>
 				<?php
 				if (is_array($horsetools_gindex_options) || is_object($horsetools_gindex_options)) {
 					foreach ($horsetools_gindex_options as $key => $value) {
-						if (preg_match('/^json(\d+)$/', $key, $matches) && $matches[1] != 1) {
-							$n = $matches[1];
+						if (preg_match('/^json(\d+)$/', (string) $key, $matches) && $matches[1] != 1) {
+							$n = (int) $matches[1];
+							$val = (isset($horsetools_gindex_options['json' . $n]) && is_scalar($horsetools_gindex_options['json' . $n])) ? (string) $horsetools_gindex_options['json' . $n] : '';
 							echo '<div data-id="' . $n . '" class="ui-state-default ht-button-grid">';
-							echo '<textarea style="height:200px" class="ht-code-textarea" placeholder="'. __('Enter json', 'horse-tools') .'" type="text" name="horsetools_gindex_settings[json' . $n . ']">' . sanitize_text_field($horsetools_gindex_options['json' . $n]) . '</textarea>';
-							echo '<span id="ht-chatx">&#x2715</span>';
+							echo '<textarea style="height:200px" class="ht-code-textarea" placeholder="'. esc_attr__('Enter json', 'horse-tools') .'" name="horsetools_gindex_settings[json' . $n . ']">' . esc_textarea($val) . '</textarea>';
+							echo '<button type="button" class="ht-chatx" aria-label="' . esc_attr__('Remove', 'horse-tools') . '" style="display:flex;align-items:center;justify-content:center;position:absolute;right:-5px;top:-5px;background:#ff4444;width:20px;height:20px;color:#fff;border-radius:100%;cursor:pointer;border:0;padding:0;line-height:1;">&#x2715;</button>';
 							echo '</div>';
 						}
 					}
 				}
 				?>
 				</div>
-				<span id="ht-chatmore"><i class="ti ti-plus"></i> <?php _e('Add json', 'horse-tools'); ?></span>
+				<button type="button" id="ht-chatmore" style="border:0;font:inherit;color:inherit;"><i class="ti ti-plus" aria-hidden="true"></i> <?php esc_html_e('Add json', 'horse-tools'); ?></button>
 			</div>
 			<div class="ht-submit">
 				<button type="submit"><i class="ti ti-device-floppy"></i> <?php _e('SAVE CONTENT', 'horse-tools'); ?></button>
@@ -126,77 +129,88 @@ function horsetools_gindex_options_page() {
 	</div>
 	<script>
         jQuery(document).ready(function($) {
+			var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+			var nowNonce = <?php echo wp_json_encode( wp_create_nonce( 'horsetools_index_now_nonce' ) ); ?>;
+			var statusNonce = <?php echo wp_json_encode( wp_create_nonce( 'horsetools_index_status_nonce' ) ); ?>;
+			var jsonPlaceholder = <?php echo wp_json_encode( __( 'Enter json', 'horse-tools' ) ); ?>;
+			var removeLabel = <?php echo wp_json_encode( __( 'Remove', 'horse-tools' ) ); ?>;
 			// index now and del index
 			$('.index-action').click(function() {
+				var raw = $('textarea[name="horsetools_gindex_settings[url]"]').val() || '';
+				var links = raw.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l.length > 0; });
+				if (!links.length) { $('.emed').hide(); return; }
 				$('.emed').show();
-				var links = $('textarea[name="horsetools_gindex_settings[url]"]').val().split('\n');
 				var ajax_action = $(this).data('action');
-				links.forEach(function(link) {
-					idexnowRequest(ajax_action, link.trim()); 
-				});
+				idexnowRequest(ajax_action, links.join('\n'));
 			});
 			function idexnowRequest(action, url) {
 				var data = {
 					action: 'horsetools_index_now_ajax',
 					url: url,
-					ajax_action: action, 
-					ajax_nonce: '<?php echo wp_create_nonce('horsetools_index_now_nonce'); ?>'
+					ajax_action: action,
+					ajax_nonce: nowNonce
 				};
 				$.ajax({
-					url: '<?php echo admin_url('admin-ajax.php');?>',
+					url: ajaxUrl,
 					type: 'POST',
 					data: data,
 					success: function(response) {
 						$('#index-bao').prepend(response);
 						$('#index-bao').addClass('index-bao1');
-						$('.emed').hide();
 					},
-					error: function(xhr, status, error) {
+					error: function(xhr) {
 						console.error(xhr.responseText);
+					},
+					complete: function() {
+						$('.emed').hide();
 					}
 				});
 			}
 			// index status
 			$('.index-action-check').click(function() {
+				var raw = $('textarea[name="horsetools_gindex_settings[url]"]').val() || '';
+				var links = raw.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l.length > 0; });
+				if (!links.length) { $('.emed').hide(); return; }
 				$('.emed').show();
-				var links = $('textarea[name="horsetools_gindex_settings[url]"]').val().split('\n');
-				links.forEach(function(link) {
-					indexstatusRequest(link.trim()); 
-				});
+				indexstatusRequest(links.join('\n'));
 			});
 			function indexstatusRequest(url) {
 				var data = {
 					action: 'horsetools_index_status_ajax',
 					url: url,
-					ajax_nonce: '<?php echo wp_create_nonce('horsetools_index_status_nonce'); ?>'
+					ajax_nonce: statusNonce
 				};
 				$.ajax({
-					url: '<?php echo admin_url('admin-ajax.php');?>',
+					url: ajaxUrl,
 					type: 'POST',
 					data: data,
 					success: function(response) {
 						$('#index-bao').prepend(response);
 						$('#index-bao').addClass('index-bao2');
-						$('.emed').hide();
 					},
-					error: function(xhr, status, error) {
+					error: function(xhr) {
 						console.error(xhr.responseText);
+					},
+					complete: function() {
+						$('.emed').hide();
 					}
 				});
 			}
 			// them json
-			var count = 0;
 			$('#ht-chatmore').click(function() {
-				var count = $('#sortable-list .ui-state-default:last').data('id') + 1;
-				var newDiv = $('<div data-id="' + count + '" class="ui-state-default ht-button-grid">' +
-					'<textarea style="height:200px" class="ht-code-textarea" placeholder="<?php _e('Enter json', 'horse-tools'); ?>" name="horsetools_gindex_settings[json' + count + ']"></textarea>' +
-					'<span id="ht-chatx">&#x2715</span>' +
-					'</div>');
-				$('#sortable-list').append(newDiv);
+				var maxId = 0;
+				$('#sortable-list .ui-state-default').each(function() {
+					var id = parseInt($(this).attr('data-id'), 10) || 0;
+					if (id > maxId) { maxId = id; }
+				});
+				var count = maxId + 1;
+				var $newDiv = $('<div>', { 'data-id': count, 'class': 'ui-state-default ht-button-grid' });
+				$newDiv.append($('<textarea>', { 'style': 'height:200px', 'class': 'ht-code-textarea', 'placeholder': jsonPlaceholder, 'name': 'horsetools_gindex_settings[json' + count + ']' }));
+				$newDiv.append($('<button>', { 'type': 'button', 'class': 'ht-chatx', 'aria-label': removeLabel, 'style': 'display:flex;align-items:center;justify-content:center;position:absolute;right:-5px;top:-5px;background:#ff4444;width:20px;height:20px;color:#fff;border-radius:100%;cursor:pointer;border:0;padding:0;line-height:1;' }).text('\u2715'));
+				$('#sortable-list').append($newDiv);
 			});
-			$('#sortable-list').on('click', '#ht-chatx', function() {
+			$('#sortable-list').on('click', '.ht-chatx', function() {
 				$(this).parent('.ui-state-default').remove();
-				count--;
 			});
 		});
 	</script>

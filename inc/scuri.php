@@ -131,7 +131,7 @@ if ( isset( $horsetools_options['scuri-enum1'] ) ) {
 		if ( is_admin() || is_user_logged_in() ) {
 			return;
 		}
-		if ( isset( $_GET['author'] ) && preg_match( '/^\d+$/', (string) wp_unslash( $_GET['author'] ) ) ) {
+		if ( isset( $_GET['author'] ) && is_string( $_GET['author'] ) && preg_match( '/^\d+$/', (string) wp_unslash( $_GET['author'] ) ) ) {
 			wp_safe_redirect( home_url( '/' ), 301 );
 			exit;
 		}
@@ -188,7 +188,7 @@ if ( isset( $horsetools_options['scuri-enum1'] ) ) {
  * ---------------------------------------------------------------------- */
 if ( isset( $horsetools_options['scuri-head1'] ) ) {
 	function horsetools_security_headers() {
-		if ( is_admin() ) {
+		if ( is_admin() || headers_sent() ) {
 			return;
 		}
 		global $horsetools_options;
@@ -207,8 +207,8 @@ if ( isset( $horsetools_options['scuri-head1'] ) ) {
 		if ( ! empty( $horsetools_options['scuri-head-hsts'] ) && is_ssl() ) {
 			header( 'Strict-Transport-Security: max-age=15552000; includeSubDomains' );
 		}
-		if ( ! empty( $horsetools_options['scuri-head-csp'] ) ) {
-			$csp = sanitize_text_field( $horsetools_options['scuri-head-csp'] );
+		if ( ! empty( $horsetools_options['scuri-head-csp'] ) && is_scalar( $horsetools_options['scuri-head-csp'] ) ) {
+			$csp = sanitize_text_field( (string) $horsetools_options['scuri-head-csp'] );
 			if ( '' !== $csp ) {
 				header( 'Content-Security-Policy: ' . $csp );
 			}
@@ -241,7 +241,7 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 		// IP (the original client; the rest of the chain are the proxies).
 		if ( ! empty( $horsetools_options['scuri-login-proxy'] ) ) {
 			foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_TRUE_CLIENT_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP' ) as $header ) {
-				if ( empty( $_SERVER[ $header ] ) ) {
+				if ( empty( $_SERVER[ $header ] ) || ! is_string( $_SERVER[ $header ] ) ) {
 					continue;
 				}
 				$raw   = sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) );
@@ -251,7 +251,7 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 				}
 			}
 		}
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$ip = ( isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		return ( '' !== $ip && filter_var( $ip, FILTER_VALIDATE_IP ) ) ? $ip : 'unknown';
 	}
 	function horsetools_login_key( $ip ) {
@@ -259,7 +259,7 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 	}
 	function horsetools_login_max() {
 		global $horsetools_options;
-		$n = isset( $horsetools_options['scuri-login-max'] ) ? (int) $horsetools_options['scuri-login-max'] : 5;
+		$n = ( isset( $horsetools_options['scuri-login-max'] ) && is_scalar( $horsetools_options['scuri-login-max'] ) ) ? (int) $horsetools_options['scuri-login-max'] : 5;
 		return $n > 0 ? $n : 5;
 	}
 	// Lock-out length in seconds, from the number + its unit (minutes/hours/days).
@@ -267,11 +267,11 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 	// unit 'scuri-login-unit' defaults to minutes so existing sites are unchanged.
 	function horsetools_login_lock_seconds() {
 		global $horsetools_options;
-		$n = isset( $horsetools_options['scuri-login-mins'] ) ? (int) $horsetools_options['scuri-login-mins'] : 15;
+		$n = ( isset( $horsetools_options['scuri-login-mins'] ) && is_scalar( $horsetools_options['scuri-login-mins'] ) ) ? (int) $horsetools_options['scuri-login-mins'] : 15;
 		if ( $n <= 0 ) {
 			$n = 15;
 		}
-		$unit = isset( $horsetools_options['scuri-login-unit'] ) ? $horsetools_options['scuri-login-unit'] : 'minutes';
+		$unit = ( isset( $horsetools_options['scuri-login-unit'] ) && is_scalar( $horsetools_options['scuri-login-unit'] ) ) ? (string) $horsetools_options['scuri-login-unit'] : 'minutes';
 		if ( 'days' === $unit ) {
 			return $n * DAY_IN_SECONDS;
 		}
@@ -302,15 +302,20 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 	add_filter( 'authenticate', 'horsetools_login_gate', 30, 2 );
 
 	function horsetools_login_record_fail() {
-		$key    = horsetools_login_key( horsetools_login_ip() );
+		$ip     = horsetools_login_ip();
+		$key    = horsetools_login_key( $ip );
 		$window = horsetools_login_lock_seconds();
 		$data   = get_transient( $key );
+		if ( is_array( $data ) && ! empty( $data['locked'] ) && (int) $data['locked'] > time() ) {
+			return;
+		}
 		if ( ! is_array( $data ) ) {
 			$data = array( 'count' => 0, 'locked' => 0 );
 		}
 		$data['count']++;
 		if ( $data['count'] >= horsetools_login_max() ) {
-			$data['locked'] = time() + $window;
+			$now            = time();
+			$data['locked'] = $now + $window;
 			$data['count']  = 0;
 			// Track locked IPs in an option so the admin "Reset lockouts" button
 			// can clear them all — transients live in the object cache (Redis) on
@@ -319,16 +324,21 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 			if ( ! is_array( $idx ) ) {
 				$idx = array();
 			}
-			$idx[ horsetools_login_ip() ] = $data['locked'];
+			foreach ( $idx as $k_ip => $ts ) {
+				if ( (int) $ts < $now ) {
+					unset( $idx[ $k_ip ] );
+				}
+			}
+			$idx[ $ip ] = $data['locked'];
 			update_option( 'horsetools_lla_index', $idx, false );
 			if ( ! empty( $GLOBALS['horsetools_options']['scuri-login-mail'] ) ) {
 				wp_mail(
-					get_option( 'admin_email' ),
+					(string) get_option( 'admin_email' ),
 					esc_html__( 'A login was locked out on your site', 'horse-tools' ),
 					sprintf(
 						/* translators: 1: IP address, 2: site URL. */
 						esc_html__( 'The address %1$s was locked out after repeated failed logins on %2$s.', 'horse-tools' ),
-						horsetools_login_ip(),
+						$ip,
 						home_url( '/' )
 					)
 				);
@@ -348,28 +358,38 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
 		}
 	}
 	add_action( 'wp_login', 'horsetools_login_clear' );
+}
 
-	// Admin "Reset all login lockouts" button. Clears every current lockout so a
-	// mistakenly locked-out address (including your own) gets straight back in —
-	// important now that the lockout can be set in days.
-	add_action( 'wp_ajax_horsetools_lla_reset', 'horsetools_lla_reset_ajax' );
-	function horsetools_lla_reset_ajax() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_send_json_error();
-		}
-		check_ajax_referer( 'horsetools_lla', 'nonce' );
-		$idx = get_option( 'horsetools_lla_index', array() );
-		if ( is_array( $idx ) ) {
-			foreach ( array_keys( $idx ) as $ip ) {
-				delete_transient( horsetools_login_key( (string) $ip ) );
-			}
-		}
-		delete_option( 'horsetools_lla_index' );
-		// Belt-and-suspenders for transients stored in the DB (no object cache).
-		global $wpdb;
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_horsetools\\_lla\\_%' OR option_name LIKE '\\_transient\\_timeout\\_horsetools\\_lla\\_%'" );
-		wp_send_json_success();
+// Admin "Reset all login lockouts" button. Registered unconditionally so
+// toggling the limiter on in the UI works immediately before/after saving.
+add_action( 'wp_ajax_horsetools_lla_reset', 'horsetools_lla_reset_ajax' );
+function horsetools_lla_reset_ajax() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => __( 'Forbidden', 'horse-tools' ) ), 403 );
 	}
+	if ( ! check_ajax_referer( 'horsetools_lla', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
+	$idx = get_option( 'horsetools_lla_index', array() );
+	if ( is_array( $idx ) ) {
+		foreach ( array_keys( $idx ) as $ip ) {
+			$tkey = function_exists( 'horsetools_login_key' ) ? horsetools_login_key( (string) $ip ) : 'horsetools_lla_' . md5( (string) $ip );
+			delete_transient( $tkey );
+		}
+	}
+	delete_option( 'horsetools_lla_index' );
+	// Belt-and-suspenders for transients stored in the DB (no object cache).
+	global $wpdb;
+	$like_val     = $wpdb->esc_like( '_transient_horsetools_lla_' ) . '%';
+	$like_timeout = $wpdb->esc_like( '_transient_timeout_horsetools_lla_' ) . '%';
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			$like_val,
+			$like_timeout
+		)
+	);
+	wp_send_json_success();
 }
 
 /* -------------------------------------------------------------------------
@@ -390,17 +410,24 @@ if ( isset( $horsetools_options['scuri-login1'] ) ) {
  * ---------------------------------------------------------------------- */
 if ( isset( $horsetools_options['scuri-lq1'] )
 	&& ! empty( $horsetools_options['scuri-lq-q'] )
-	&& '' !== trim( (string) ( $horsetools_options['scuri-lq-a'] ?? '' ) ) ) {
+	&& is_scalar( $horsetools_options['scuri-lq-q'] )
+	&& isset( $horsetools_options['scuri-lq-a'] )
+	&& is_scalar( $horsetools_options['scuri-lq-a'] )
+	&& '' !== trim( (string) $horsetools_options['scuri-lq-a'] ) ) {
 
 	function horsetools_login_question_field() {
 		global $horsetools_options;
+		$q = ( isset( $horsetools_options['scuri-lq-q'] ) && is_scalar( $horsetools_options['scuri-lq-q'] ) ) ? (string) $horsetools_options['scuri-lq-q'] : '';
+		if ( '' === trim( $q ) ) {
+			return;
+		}
 		// Structure and width must match wp-login.php's own fields (label then a
 		// full-width input as a direct child of <p>). The old markup wrapped the
 		// input inside the <label>, which — with the custom login screen — left it
 		// narrower than the username/password boxes. The inline width is a belt-and-
 		// braces guarantee across themes.
 		echo '<p>'
-			. '<label for="horsetools_lq" style="display:block;margin-bottom:6px;">' . esc_html( $horsetools_options['scuri-lq-q'] ) . '</label>'
+			. '<label for="horsetools_lq" style="display:block;margin-bottom:6px;">' . esc_html( $q ) . '</label>'
 			. '<input type="text" name="horsetools_lq" id="horsetools_lq" class="input" value="" autocomplete="off" style="width:100%;box-sizing:border-box;" />'
 			. '</p>';
 	}
@@ -430,6 +457,9 @@ if ( isset( $horsetools_options['scuri-lq1'] )
 	 * @return string
 	 */
 	function horsetools_lq_norm( $s ) {
+		if ( ! is_scalar( $s ) ) {
+			return '';
+		}
 		$s = trim( (string) $s );
 		if ( '' === $s ) {
 			return '';
@@ -453,8 +483,12 @@ if ( isset( $horsetools_options['scuri-lq1'] )
 			return $user;
 		}
 		global $horsetools_options;
-		$expected = horsetools_lq_norm( $horsetools_options['scuri-lq-a'] );
-		$given    = isset( $_POST['horsetools_lq'] ) ? horsetools_lq_norm( wp_unslash( $_POST['horsetools_lq'] ) ) : '';
+		$raw_a    = ( isset( $horsetools_options['scuri-lq-a'] ) && is_scalar( $horsetools_options['scuri-lq-a'] ) ) ? (string) $horsetools_options['scuri-lq-a'] : '';
+		$expected = horsetools_lq_norm( $raw_a );
+		if ( '' === $expected ) {
+			return $user;
+		}
+		$given    = ( isset( $_POST['horsetools_lq'] ) && is_string( $_POST['horsetools_lq'] ) ) ? horsetools_lq_norm( wp_unslash( $_POST['horsetools_lq'] ) ) : '';
 		if ( $given !== $expected ) {
 			// Read by the generic-error filter, which lets this one message
 			// through: it is identical whether or not the account exists, so it
@@ -552,7 +586,7 @@ function horsetools_gfont_localise_one( $css_url ) {
 	if ( '' === trim( $css ) || false === stripos( $css, '@font-face' ) ) {
 		return new WP_Error( 'nocss', __( 'That did not look like a Google Fonts stylesheet.', 'horse-tools' ) );
 	}
-	if ( ! preg_match_all( '#url\((https://fonts\.gstatic\.com/[^)]+)\)#i', $css, $m ) ) {
+	if ( ! preg_match_all( '#url\(\s*[\'"]?(https://fonts\.gstatic\.com/[^)\'"\s]+)[\'"]?\s*\)#i', $css, $m ) ) {
 		return new WP_Error( 'nofiles', __( 'No font files were found in the stylesheet.', 'horse-tools' ) );
 	}
 
@@ -575,7 +609,9 @@ function horsetools_gfont_localise_one( $css_url ) {
 			if ( '' === $body || ! horsetools_is_font_binary( $body ) ) {
 				continue;
 			}
-			file_put_contents( $dest, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- controlled name inside uploads
+			if ( false === file_put_contents( $dest, $body ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions -- controlled name inside uploads
+				continue;
+			}
 		}
 		$map[ $furl ] = trailingslashit( $dir['url'] ) . $base;
 		$count++;
@@ -586,7 +622,9 @@ function horsetools_gfont_localise_one( $css_url ) {
 
 	$local_css = strtr( $css, $map );
 	$css_base  = md5( horsetools_gfont_normalise_url( $css_url ) ) . '.css';
-	file_put_contents( trailingslashit( $dir['path'] ) . $css_base, $local_css ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	if ( false === file_put_contents( trailingslashit( $dir['path'] ) . $css_base, $local_css ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return new WP_Error( 'write', __( 'Could not write the localised stylesheet.', 'horse-tools' ) );
+	}
 	return array( 'css' => $css_base, 'fonts' => $count );
 }
 
@@ -607,7 +645,7 @@ if ( isset( $horsetools_options['scuri-gfont1'] ) ) {
 			if ( empty( $obj->src ) ) {
 				continue;
 			}
-			if ( 'fonts.googleapis.com' !== wp_parse_url( $obj->src, PHP_URL_HOST ) ) {
+			if ( 'fonts.googleapis.com' !== strtolower( (string) wp_parse_url( (string) $obj->src, PHP_URL_HOST ) ) ) {
 				continue;
 			}
 			$norm = horsetools_gfont_normalise_url( $obj->src );
@@ -622,8 +660,8 @@ if ( isset( $horsetools_options['scuri-gfont1'] ) ) {
 	// Drop preconnect / dns-prefetch hints to Google's font hosts.
 	add_filter( 'wp_resource_hints', function ( $urls ) {
 		return array_filter( $urls, function ( $u ) {
-			$href = is_array( $u ) ? ( isset( $u['href'] ) ? $u['href'] : '' ) : $u;
-			$host = wp_parse_url( $href, PHP_URL_HOST );
+			$href = is_array( $u ) ? ( isset( $u['href'] ) ? (string) $u['href'] : '' ) : (string) $u;
+			$host = strtolower( (string) wp_parse_url( $href, PHP_URL_HOST ) );
 			return ! in_array( $host, array( 'fonts.googleapis.com', 'fonts.gstatic.com' ), true );
 		} );
 	}, 10, 1 );
@@ -663,9 +701,11 @@ function horsetools_privacy_classify_host( $h ) {
 add_action( 'wp_ajax_horsetools_privacy_scan', 'horsetools_privacy_scan_ajax' );
 function horsetools_privacy_scan_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_privacy', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_privacy', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 
 	$home = home_url( '/' );
 	// Same-origin fetch of our own home page: use the plain client (safe_fetch
@@ -729,9 +769,11 @@ function horsetools_privacy_scan_ajax() {
 add_action( 'wp_ajax_horsetools_gfonts_localise', 'horsetools_gfonts_localise_ajax' );
 function horsetools_gfonts_localise_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_privacy', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_privacy', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 
 	$urls = get_option( 'horsetools_gfont_seen', array() );
 	if ( ! is_array( $urls ) || empty( $urls ) ) {

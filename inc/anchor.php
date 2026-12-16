@@ -81,7 +81,7 @@ function horsetools_anchor_marks() {
 		// apart instead of reading an empty approval as a missing one.
 		$marks[ $name ] = is_array( $stored ) ? horsetools_anchor_fingerprint( $stored ) : null;
 	}
-	$marks['@switches'] = hash( 'sha256', wp_json_encode( horsetools_anchor_switches() ) );
+	$marks['@switches'] = hash( 'sha256', (string) wp_json_encode( horsetools_anchor_switches() ) );
 	return $marks;
 }
 
@@ -197,12 +197,13 @@ function horsetools_anchor_write( array $only = array() ) {
 		'marks'   => $marks,
 	);
 
-	$path = horsetools_anchor_file();
-	if ( '' === $path ) {
+	$path   = horsetools_anchor_file();
+	$is_new = ( '' === $path );
+	if ( $is_new ) {
 		$path = horsetools_anchor_dir() . '/ht-anchor-' . bin2hex( random_bytes( 8 ) ) . '.php';
 	}
 
-	$body = horsetools_php_guard() . wp_json_encode( $data );
+	$body = horsetools_php_guard() . (string) wp_json_encode( $data );
 	$tmp  = horsetools_anchor_dir() . '/.ht-anchor-' . bin2hex( random_bytes( 6 ) ) . '.tmp';
 	if ( false === @file_put_contents( $tmp, $body, LOCK_EX ) ) { // phpcs:ignore
 		return false;
@@ -211,6 +212,17 @@ function horsetools_anchor_write( array $only = array() ) {
 	if ( ! @rename( $tmp, $path ) ) { // phpcs:ignore
 		@unlink( $tmp ); // phpcs:ignore
 		return false;
+	}
+	if ( $is_new ) {
+		$all = glob( horsetools_anchor_dir() . '/ht-anchor-*.php' );
+		if ( is_array( $all ) && count( $all ) > 1 ) {
+			sort( $all );
+			foreach ( array_slice( $all, 1 ) as $extra ) {
+				if ( is_file( $extra ) ) {
+					@unlink( $extra ); // phpcs:ignore
+				}
+			}
+		}
 	}
 	return true;
 }
@@ -222,9 +234,11 @@ function horsetools_anchor_write( array $only = array() ) {
  * "somebody just decided something" and "put the fingerprint on disk" stay
  * separate ideas — and so the watchers have one symbol to depend on. This file
  * is loaded wherever they are, including the cron path that pulls them in.
+ *
+ * @return bool
  */
 function horsetools_anchor_touch( array $only = array() ) {
-	horsetools_anchor_write( $only );
+	return horsetools_anchor_write( $only );
 }
 
 /**
@@ -343,23 +357,33 @@ function horsetools_anchor_notice() {
 	echo '<p>' . esc_html__( 'If you have just restored a database backup, or copied the database from another copy of this site, that is the explanation — the file stayed while the database went back in time. Press the button and it will match again.', 'horse-tools' ) . '</p>';
 	echo '<p>' . esc_html__( 'If you have not done either of those things, then something can write to your database that should not be able to. Changing passwords will not fix that on its own; the way in has to be found.', 'horse-tools' ) . '</p>';
 	echo '<p><button type="button" class="button button-primary" id="ht-anchor-ok" data-nonce="' . esc_attr( wp_create_nonce( 'horsetools_anchor' ) ) . '">'
-		. esc_html__( 'That was me — line them up again', 'horse-tools' ) . '</button></p>';
+		. esc_html__( 'That was me — line them up again', 'horse-tools' ) . '</button> <span id="ht-anchor-msg" style="margin-left:8px;color:#c0392b;"></span></p>';
 	horsetools_admin_banner( 'bad', ob_get_clean() );
 	?>
 	<script>
 	(function(){
 		if (window.htAnchorBound) { return; }
 		window.htAnchorBound = true;
+		var errFallback = <?php echo wp_json_encode( __( 'Could not update the anchor file.', 'horse-tools' ) ); ?>;
 		document.addEventListener('click', function (e) {
 			var b = e.target && e.target.closest ? e.target.closest('#ht-anchor-ok') : null;
 			if (!b || b.disabled) { return; }
+			var msg = document.getElementById('ht-anchor-msg');
+			if (msg) { msg.textContent = ''; }
 			b.disabled = true;
 			fetch(ajaxurl, {method:'POST', credentials:'same-origin',
 				headers:{'Content-Type':'application/x-www-form-urlencoded'},
 				body:'action=horsetools_anchor_ok&nonce=' + encodeURIComponent(b.dataset.nonce)})
-			.then(function (r) { return r.json(); })
-			.then(function () { location.reload(); })
-			.catch(function () { b.disabled = false; });
+			.then(function (r) { return r.text().then(function (t) { try { return {ok: r.ok, json: JSON.parse(t)}; } catch (err) { return {ok: false, json: null}; } }); })
+			.then(function (p) {
+				if (p.ok && p.json && p.json.success) { location.reload(); return; }
+				b.disabled = false;
+				if (msg) { msg.textContent = (p.json && p.json.data && p.json.data.message) ? p.json.data.message : errFallback; }
+			})
+			.catch(function () {
+				b.disabled = false;
+				if (msg) { msg.textContent = errFallback; }
+			});
 		});
 	})();
 	</script>
@@ -370,10 +394,14 @@ add_action( 'admin_notices', 'horsetools_anchor_notice' );
 add_action( 'wp_ajax_horsetools_anchor_ok', 'horsetools_anchor_ok_ajax' );
 function horsetools_anchor_ok_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'message' => __( 'Forbidden', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_anchor', 'nonce' );
-	horsetools_anchor_write();
+	if ( ! check_ajax_referer( 'horsetools_anchor', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! horsetools_anchor_write() ) {
+		wp_send_json_error( array( 'message' => __( 'Could not write the anchor file to wp-content.', 'horse-tools' ) ), 500 );
+	}
 	wp_send_json_success();
 }
 

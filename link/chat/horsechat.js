@@ -88,13 +88,13 @@ if (window.htChatCfg && htChatCfg.qr && typeof QRCode !== 'undefined') {
 		if (!href || href === '#') { return; }
 		e.preventDefault();
 		htShowQR(href, link.getAttribute('title') || '');
-	});
+	}, true);
 }
 function htShowQR(text, title) {
 	var old = document.getElementById('ht-qr-modal'); if (old) { old.parentNode.removeChild(old); }
 	var wrap = document.createElement('div'); wrap.id = 'ht-qr-modal'; wrap.className = 'ht-qr-modal';
 	var box = document.createElement('div'); box.className = 'ht-qr-box';
-	var x = document.createElement('button'); x.className = 'ht-qr-x'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&#215;';
+	var x = document.createElement('button'); x.type = 'button'; x.className = 'ht-qr-x'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&#215;';
 	var h = document.createElement('div'); h.className = 'ht-qr-title'; h.textContent = title || (window.htChatCfg && htChatCfg.qrLbl) || '';
 	var qr = document.createElement('div'); qr.className = 'ht-qr-canvas';
 	var sub = document.createElement('div'); sub.className = 'ht-qr-sub'; sub.textContent = (window.htChatCfg && htChatCfg.qrLbl) || '';
@@ -122,6 +122,7 @@ if (horsenavi) {
 	horsenavi.addEventListener('click', function(event) {
 		event.preventDefault(); 
 		const element = document.querySelector('.ht-navi-me');
+		if (!element) { return; }
 		if (element.style.display === 'block') {
 			element.style.display = 'none';
 		} else {

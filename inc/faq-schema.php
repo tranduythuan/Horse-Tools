@@ -80,7 +80,8 @@ function horsetools_faq_fold( $str ) {
 
 /** The phrases that mark a FAQ section, as one folded case-insensitive regex. */
 function horsetools_faq_keys() {
-	$raw = trim( (string) horsetools_opt( 'main', 'faq-keys', '' ) );
+	$raw_val = horsetools_opt( 'main', 'faq-keys', '' );
+	$raw     = is_scalar( $raw_val ) ? trim( (string) $raw_val ) : '';
 	if ( '' === $raw ) {
 		$raw = 'câu hỏi thường gặp, frequently asked questions, common questions, questions and answers, questions & answers, hỏi đáp, giải đáp thắc mắc, FAQ, Q&A, Q & A, Q/A, F.A.Q';
 	}
@@ -951,7 +952,8 @@ function horsetools_faq_types() {
 
 /** Categories it is limited to, empty meaning all. */
 function horsetools_faq_cats() {
-	$raw = trim( (string) horsetools_opt( 'main', 'faq-cats', '' ) );
+	$raw_val = horsetools_opt( 'main', 'faq-cats', '' );
+	$raw     = is_scalar( $raw_val ) ? trim( (string) $raw_val ) : '';
 	if ( '' === $raw ) {
 		return array();
 	}
@@ -1176,7 +1178,9 @@ function horsetools_faq_scan_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( 'forbidden', 403 );
 	}
-	check_ajax_referer( 'horsetools_faq', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_faq', 'nonce', false ) ) {
+		wp_send_json_error( 'Invalid security token.', 403 );
+	}
 
 	$keys = horsetools_faq_keys();
 	$min  = horsetools_faq_min();
@@ -1265,7 +1269,9 @@ function horsetools_faq_flush_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( 'forbidden', 403 );
 	}
-	check_ajax_referer( 'horsetools_faq', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_faq', 'nonce', false ) ) {
+		wp_send_json_error( 'Invalid security token.', 403 );
+	}
 
 	global $wpdb;
 	$pids = $wpdb->get_col( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ('_ht_faq_ld','_ht_faq_stamp')" ); // phpcs:ignore WordPress.DB

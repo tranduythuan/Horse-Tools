@@ -17,7 +17,8 @@ jQuery(function () {
 
 	// Respect the cooldown: if it was dismissed less than `hours` ago, stay away.
 	if (hours > 0) {
-		var last = parseInt(localStorage.getItem(KEY), 10) || 0;
+		var last = 0;
+		try { last = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
 		if (last && (Date.now() - last) < hours * 3600 * 1000) { return; }
 	}
 

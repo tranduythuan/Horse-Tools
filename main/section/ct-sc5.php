@@ -2,7 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_shortcode_options; ?>
 			<div class="ht-card">
-			  <h3><i class="ti ti-mood-smile"></i> <?php _e('Insert icons anywhere with a shortcode', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-mood-smile"></i> <?php esc_html_e( 'Insert icons anywhere with a shortcode', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s5', __( 'Enable the [ht-icon] shortcode', 'horse-tools' ), array(
 					'module'      => 'shortcode',
 					'tab'         => 'ICON',
@@ -11,28 +11,28 @@ global $horsetools_shortcode_options; ?>
 				) ); ?>
 
 				<div class="ht-icon-guide">
-					<p><b><?php _e('How to use', 'horse-tools'); ?></b></p>
-					<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Search below, click any icon to copy its ready-made shortcode, then paste it where you want the icon to appear.', 'horse-tools'); ?></p>
+					<p><b><?php esc_html_e( 'How to use', 'horse-tools' ); ?></b></p>
+					<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Search below, click any icon to copy its ready-made shortcode, then paste it where you want the icon to appear.', 'horse-tools' ); ?></p>
 					<table class="ht-icon-usage">
 						<tr>
 							<td><code>[ht-icon name="heart"]</code></td>
-							<td><?php _e('The icon on its own.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'The icon on its own.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="heart" size="32"]</code></td>
-							<td><?php _e('Set the size in pixels.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Set the size in pixels.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="heart" color="#e11"]</code></td>
-							<td><?php _e('Set the colour (hex, rgb or a CSS name).', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Set the colour (hex, rgb or a CSS name).', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="loader" spin="1"]</code></td>
-							<td><?php _e('Spin it — handy for loaders.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Spin it — handy for loaders.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="phone" label="Call us"]</code></td>
-							<td><?php _e('Add a label so screen readers announce it.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Add a label so screen readers announce it.', 'horse-tools' ); ?></td>
 						</tr>
 					</table>
 				</div>
@@ -43,7 +43,7 @@ global $horsetools_shortcode_options; ?>
 						<span id="ht-icon-count" class="ht-icon-count"></span>
 					</div>
 					<div id="ht-icon-grid" class="ht-icon-grid" role="listbox" aria-label="<?php esc_attr_e( 'Icon picker', 'horse-tools' ); ?>">
-						<p class="ht-note ht-icon-loading"><i class="ti ti-loader-2 ht-icon-spin"></i> <?php _e('Loading icons…', 'horse-tools'); ?></p>
+						<p class="ht-note ht-icon-loading"><i class="ti ti-loader-2 ht-icon-spin"></i> <?php esc_html_e( 'Loading icons…', 'horse-tools' ); ?></p>
 					</div>
 					<div id="ht-icon-copied" class="ht-icon-copied" aria-live="polite"></div>
 				</div>
@@ -88,14 +88,17 @@ global $horsetools_shortcode_options; ?>
 						toastTimer = setTimeout(function(){ toast.classList.remove('show'); }, 1600);
 					}
 
+					function fallbackCopy(text){
+						var ta = document.createElement('textarea');
+						ta.value = text; document.body.appendChild(ta); ta.select();
+						try { document.execCommand('copy'); showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); } catch(e){}
+						document.body.removeChild(ta);
+					}
 					function copy(text){
 						if (navigator.clipboard && navigator.clipboard.writeText) {
-							navigator.clipboard.writeText(text).then(function(){ showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); });
+							navigator.clipboard.writeText(text).then(function(){ showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); }, function(){ fallbackCopy(text); });
 						} else {
-							var ta = document.createElement('textarea');
-							ta.value = text; document.body.appendChild(ta); ta.select();
-							try { document.execCommand('copy'); showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); } catch(e){}
-							document.body.removeChild(ta);
+							fallbackCopy(text);
 						}
 					}
 

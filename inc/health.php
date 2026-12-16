@@ -36,6 +36,7 @@ function horsetools_health_report() {
 	// and a wrong guess fails silently.
 	$screens = array(
 		'scuri' => 'horsetools-security-options',
+		'watch' => 'horsetools-security-options',
 		'speed' => 'horsetools-speed-options',
 		'media' => 'horsetools-speed-options', // image settings sit under Speed
 	);
@@ -271,7 +272,7 @@ function horsetools_health_report() {
 		}
 		$add(
 			'heartbeat', $sec_cat, __( 'You would be told if this site went quiet', 'horse-tools' ),
-			$hb_row[0], 3, admin_url( 'admin.php?page=horsetools-security-options' ), $hb_row[1]
+			$hb_row[0], 3, $jump( 'watch-hb' ), $hb_row[1]
 		);
 	}
 	// A stray wp-config copy or database dump in the web root is worse than any
@@ -439,8 +440,9 @@ function horsetools_health_card() {
 		</div>
 		<ul class="ht-health-list">
 			<?php foreach ( $r['checks'] as $c ) : ?>
+				<?php $icon = isset( $icons[ $c['status'] ] ) ? $icons[ $c['status'] ] : 'info-circle'; ?>
 				<li class="ht-h-<?php echo esc_attr( $c['status'] ); ?>">
-					<i class="ti ti-<?php echo esc_attr( $icons[ $c['status'] ] ); ?>" aria-hidden="true"></i>
+					<i class="ti ti-<?php echo esc_attr( $icon ); ?>" aria-hidden="true"></i>
 					<span class="ht-h-label">
 						<?php echo esc_html( $c['label'] ); ?>
 						<?php if ( 'pass' !== $c['status'] && '' !== $c['fix'] ) : ?>

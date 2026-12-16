@@ -3,7 +3,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_options; ?>
 <div class="ht-on">
 <label class="nut-hton">
-<input class="toggle-checkbox" id="check10" data-target="play10" type="checkbox" name="horsetools_settings[custom]" value="1" <?php if ( isset($horsetools_options['custom']) && 1 == $horsetools_options['custom'] ) echo 'checked="checked"'; ?> />
+<input class="toggle-checkbox" id="check10" data-target="play10" type="checkbox" name="horsetools_settings[custom]" value="1" <?php if ( isset($horsetools_options['custom']) && is_scalar($horsetools_options['custom']) && 1 == $horsetools_options['custom'] ) echo 'checked="checked"'; ?> />
 <span class="htder"></span></label>
 <label class="ht-on-right"><?php _e('ON/OFF', 'horse-tools'); ?></label>
 </div>
@@ -18,8 +18,8 @@ global $horsetools_options; ?>
 		'section' => 'Change WordPress logo in the Admin bar',
 	) ); ?>
 	<p style="display:flex;">
-	<input id="ht-add4" class="ht-input-big" name="horsetools_settings[custom-logbar21]" type="text" value="<?php if(!empty($horsetools_options['custom-logbar21'])){echo sanitize_text_field($horsetools_options['custom-logbar21']);} ?>" placeholder="<?php _e('Add logo link', 'horse-tools'); ?>" />
-	<button class="ht-selec" data-input-id="ht-add4"><?php _e('Select image', 'horse-tools'); ?></button>
+	<input id="ht-add4" class="ht-input-big" name="horsetools_settings[custom-logbar21]" type="text" value="<?php if(!empty($horsetools_options['custom-logbar21']) && is_scalar($horsetools_options['custom-logbar21'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['custom-logbar21']) );} ?>" placeholder="<?php esc_attr_e('Add logo link', 'horse-tools'); ?>" />
+	<button type="button" class="ht-selec" data-input-id="ht-add4"><?php esc_html_e('Select image', 'horse-tools'); ?></button>
 	</p>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('The changing image is square, with the standard size being 100x100 pixels', 'horse-tools'); ?></p>
 	
@@ -31,7 +31,7 @@ global $horsetools_options; ?>
 		'description' => __( 'Enable this feature if you want to customize the footer in the WP admin', 'horse-tools' ),
 	) ); ?>
 	<p>
-	<textarea class="ht-textarea" name="horsetools_settings[custom-foo11]" placeholder="<?php _e('Please enter the content here', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['custom-foo11'])){echo esc_textarea($horsetools_options['custom-foo11']);} ?></textarea>
+	<textarea class="ht-textarea" name="horsetools_settings[custom-foo11]" placeholder="<?php esc_attr_e('Please enter the content here', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['custom-foo11']) && is_scalar($horsetools_options['custom-foo11'])){echo esc_textarea((string) $horsetools_options['custom-foo11']);} ?></textarea>
 	</p>
   
   <h3><i class="ti ti-app-window"></i> <?php _e('Customize dashboard widgets', 'horse-tools') ?></h3>
@@ -76,11 +76,11 @@ global $horsetools_options; ?>
 	) ); ?>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('You can create your widget by activating it and entering content into the box below', 'horse-tools'); ?></p>
 	<p>
-	<input class="ht-input-big" placeholder="<?php _e('Widget title', 'horse-tools') ?>" name="horsetools_settings[custom-wid11]" type="text" value="<?php if(!empty($horsetools_options['custom-wid11'])){echo sanitize_text_field($horsetools_options['custom-wid11']);} ?>"/>
+	<input class="ht-input-big" placeholder="<?php esc_attr_e('Widget title', 'horse-tools') ?>" name="horsetools_settings[custom-wid11]" type="text" value="<?php if(!empty($horsetools_options['custom-wid11']) && is_scalar($horsetools_options['custom-wid11'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['custom-wid11']) );} ?>"/>
 	</p>
 	<div class="ht-classic">
 	<?php
-	$custom_wid12 = !empty($horsetools_options['custom-wid12']) ? wp_kses_post($horsetools_options['custom-wid12']) : '';
+	$custom_wid12 = (!empty($horsetools_options['custom-wid12']) && is_scalar($horsetools_options['custom-wid12'])) ? wp_kses_post((string) $horsetools_options['custom-wid12']) : '';
 	ob_start();
 	wp_editor(
 		$custom_wid12,

@@ -3,6 +3,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_options;
 # Code tự động lưu ảnh vào lưu trữ của bạn
 class horsetools_save_images_hots {
+    private $running = false;
     function __construct() {
         add_filter('content_save_pre', array($this, 'horsetools_post_save_images'));
     }
@@ -39,21 +40,36 @@ class horsetools_save_images_hots {
 				// Kiểm tra sự tồn tại của hàm horsetools_png_8bit_to_32bit
 				if (function_exists('horsetools_png_8bit_to_32bit')) {
 					// Tạo ảnh tạm để xử lý
-					$temp_file = tempnam(sys_get_temp_dir(), 'horsetools_image');
-					file_put_contents($temp_file, $data);
+					$temp_file = function_exists('wp_tempnam')
+						? wp_tempnam($url)
+						: tempnam(get_temp_dir(), 'horsetools_image');
+					if (!$temp_file) {
+						return $data;
+					}
+					if (false === file_put_contents($temp_file, $data)) {
+						@unlink($temp_file);
+						return $data;
+					}
 
 					// Thực hiện chuyển đổi ảnh nếu cần
 					$file_info = ['tmp_name' => $temp_file, 'type' => $type];
-					$file_info = horsetools_png_8bit_to_32bit($file_info); 
+					$file_info = horsetools_png_8bit_to_32bit($file_info);
 
 					// Đọc lại dữ liệu ảnh đã chuyển đổi
-					$image_data = file_get_contents($file_info['tmp_name']);
-					
+					$image_data = (!empty($file_info['tmp_name']) && file_exists($file_info['tmp_name']))
+						? file_get_contents($file_info['tmp_name'])
+						: false;
+
 					// Xóa ảnh tạm sau khi sử dụng
-					unlink($file_info['tmp_name']); 
+					if (!empty($file_info['tmp_name']) && file_exists($file_info['tmp_name'])) {
+						@unlink($file_info['tmp_name']);
+					}
+					if ($temp_file !== ($file_info['tmp_name'] ?? '') && file_exists($temp_file)) {
+						@unlink($temp_file);
+					}
 
 					// Trả về dữ liệu ảnh đã chuyển đổi
-					return $image_data;
+					return (false !== $image_data) ? $image_data : $data;
 				}
 			}
 			
@@ -66,15 +82,24 @@ class horsetools_save_images_hots {
 	}
     function horsetools_post_save_images($content) {
 		global $post, $horsetools_options;
+		if ($this->running) {
+			return $content;
+		}
 		if (!$post || !isset($post->ID)) return $content;
 		$post_id = $post->ID;
 		$post_status = get_post_status($post_id);
 		if (!in_array($post_status, ['publish', 'draft', 'pending'])) return $content;
 		// Chỉ người dùng có quyền tải file mới kích hoạt được request ra ngoài
 		if (!current_user_can('upload_files')) return $content;
-		set_time_limit(240);
-		$preg = preg_match_all('/<img.*?src="(.*?)"/', stripslashes($content), $matches);
+		if (function_exists('set_time_limit')) {
+			@set_time_limit(240);
+		}
+		$unslashed   = wp_unslash( $content );
+		$was_slashed = ( $unslashed !== $content );
+		$preg        = preg_match_all( '/<img.*?src="(.*?)"/', $unslashed, $matches );
 		if (!$preg) return $content;
+		$this->running = true;
+		try {
 		$home_host = wp_parse_url(home_url(), PHP_URL_HOST);
 		foreach ($matches[1] as $image_url) {
 			if (empty($image_url)) continue;
@@ -86,29 +111,34 @@ class horsetools_save_images_hots {
 				$res = $this->horsetools_save_image_data($image_data, $post_id, $image_url);
 				if ($res) {
 					$url = wp_get_attachment_url($res);
-					$content = str_replace($image_url, $url, $content);
+					$unslashed = str_replace($image_url, $url, $unslashed);
 				}
 			}
 		}
-		if (isset($horsetools_options['post-up11']) && !empty($content)) {
-			$content = wp_kses_post($content);
+		if (isset($horsetools_options['post-up11']) && !empty($unslashed)) {
+			$unslashed = wp_kses_post($unslashed);
 			$dom = new DOMDocument();
 			libxml_use_internal_errors(true);
-			$dom->loadHTML('<?xml encoding="UTF-8">' . $content);
+			$dom->loadHTML('<?xml encoding="UTF-8">' . $unslashed);
 			$imgs = $dom->getElementsByTagName('img');
+			$img_nodes = array();
 			foreach ($imgs as $img) {
+				$img_nodes[] = $img;
+			}
+			$post_title = get_the_title($post_id);
+			foreach ($img_nodes as $img) {
 				$class = $img->getAttribute('class');
 				if (strpos(strtolower($class), 'lazy') !== false) {
 					$src = $img->getAttribute('data-src');
-					$img->setAttribute('src', $src);
 				} else {
 					$src = $img->getAttribute('src');
 				}
-				$img->setAttribute('alt', get_the_title());
 				$newImg = $dom->createElement('img');
 				$newImg->setAttribute('src', $src);
-				$newImg->setAttribute('alt', get_the_title());  
-				$img->parentNode->replaceChild($newImg, $img);
+				$newImg->setAttribute('alt', $post_title);
+				if ($img->parentNode) {
+					$img->parentNode->replaceChild($newImg, $img);
+				}
 			}
 			// Serialise the body's CHILDREN, not the body element itself.
 			// saveHTML($node) includes the node's own tags, so this used to
@@ -126,17 +156,30 @@ class horsetools_save_images_hots {
 			}
 			libxml_clear_errors();
 			if ( '' !== $result ) {
-				$content = $result;
+				$unslashed = $result;
 			}
 		}
-		remove_filter('content_save_pre', array($this, 'horsetools_post_save_images'));
-		return $content;
+		} finally {
+			$this->running = false;
+		}
+		return $was_slashed ? wp_slash( $unslashed ) : $unslashed;
 	}
     function horsetools_save_image_data($image_data, $post_id, $original_url) {
 		$post = get_post($post_id);
 		if (!$post) return null;
-		$url_parts = parse_url($original_url);
-		$ext = pathinfo($url_parts['path'], PATHINFO_EXTENSION) ?: 'jpg';
+		$url_parts = wp_parse_url($original_url);
+		$raw_ext = !empty($url_parts['path']) ? strtolower((string) pathinfo($url_parts['path'], PATHINFO_EXTENSION)) : '';
+		$allowed_exts = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'avif');
+		if (in_array($raw_ext, $allowed_exts, true)) {
+			$ext = $raw_ext;
+		} else {
+			$img_info = @getimagesizefromstring($image_data);
+			$det_ext = (is_array($img_info) && !empty($img_info[2])) ? ltrim(strtolower((string) image_type_to_extension($img_info[2], false)), '.') : '';
+			if ('jpeg' === $det_ext) {
+				$det_ext = 'jpg';
+			}
+			$ext = in_array($det_ext, $allowed_exts, true) ? $det_ext : 'jpg';
+		}
 		$upload_dir = wp_upload_dir(); 
 		$filename = sanitize_title($post->post_title) . '.' . $ext; // Tên file không có phần ngẫu nhiên
 		$unique_filename = wp_unique_filename($upload_dir['path'], $filename); // Kiểm tra và tạo tên file duy nhất
@@ -154,6 +197,9 @@ class horsetools_save_images_hots {
             'post_status' => 'inherit'
         );
         $attach_id = wp_insert_attachment($attachment, $file, $id);
+        if (!function_exists('wp_generate_attachment_metadata') && file_exists(ABSPATH . 'wp-admin/includes/image.php')) {
+            require_once ABSPATH . 'wp-admin/includes/image.php';
+        }
         $attach_data = wp_generate_attachment_metadata($attach_id, $file);
         wp_update_attachment_metadata($attach_id, $attach_data);
         return $attach_id;
@@ -171,7 +217,7 @@ function horsetools_delete_all_attached_media( $post_id ) {
 		// xoa anh dinh kem	
 		$attachments = get_attached_media( '', $post_id );
 		foreach ($attachments as $attachment) {
-			wp_delete_attachment( $attachment->ID, 'true' );
+			wp_delete_attachment( $attachment->ID, true );
 		}
 }
 add_action( 'before_delete_post', 'horsetools_delete_all_attached_media' );
@@ -190,36 +236,49 @@ if(isset($horsetools_options['post-imgsize1'])){
 if(isset($horsetools_options['post-thum1'])){
 // lay anh thu id goc tu anh thu nho
 function horsetools_from_thumbnail_url($thumbnail_url) {
-    global $wpdb;
+    if (empty($thumbnail_url)) {
+        return 0;
+    }
     $original_id = attachment_url_to_postid($thumbnail_url);
+    if ($original_id) {
+        return (int) $original_id;
+    }
+    $thumb_host = wp_parse_url($thumbnail_url, PHP_URL_HOST);
+    $site_host  = wp_parse_url(home_url(), PHP_URL_HOST);
+    if (!empty($thumb_host) && !empty($site_host) && 0 !== strcasecmp($thumb_host, $site_host)) {
+        return 0;
+    }
     $filename = wp_basename($thumbnail_url);
     $thumbnail_filename = preg_replace('/-\d+x\d+(\.\w+)$/', '$1', $filename);
-    $query = $wpdb->prepare("SELECT post_id FROM $wpdb->postmeta WHERE meta_key='_wp_attached_file' AND meta_value LIKE %s", '%' . $thumbnail_filename . '%');
+    if ('' === $thumbnail_filename) {
+        return 0;
+    }
+    global $wpdb;
+    $query = $wpdb->prepare(
+        "SELECT post_id FROM $wpdb->postmeta WHERE meta_key='_wp_attached_file' AND meta_value LIKE %s LIMIT 1",
+        '%' . $wpdb->esc_like($thumbnail_filename) . '%'
+    );
     $attachment_id = $wpdb->get_var($query);
-    return $attachment_id ? $attachment_id : $original_id;
+    return $attachment_id ? (int) $attachment_id : 0;
 }
 // xu ly
 function horsetools_auto_featured_image($post_id) {
 	global $horsetools_options;
-	$imgdua = !empty($horsetools_options['post-thum11']) ? $horsetools_options['post-thum11'] : null;
+	$imgdua = (!empty($horsetools_options['post-thum11']) && is_scalar($horsetools_options['post-thum11'])) ? (string) $horsetools_options['post-thum11'] : null;
     $post = get_post($post_id);
     if ($post && !has_post_thumbnail($post->ID)) {
-        $first_img = '';
-		ob_start();
-		ob_end_clean();
+        $default_image_id = 0;
 		$output = preg_match_all('/<img.+src=[\'"]([^\'"]+)[\'"].*>/i', $post->post_content, $matches);
 		if (!empty($matches[1][0])) {
 			$first_img = $matches[1][0];
-			$default_image_id = horsetools_from_thumbnail_url($first_img);
+			$default_image_id = (int) horsetools_from_thumbnail_url($first_img);
+		}
+		if (!$default_image_id && $imgdua) {
+			$default_image_id = (int) attachment_url_to_postid($imgdua);
+		}
+		if ($default_image_id > 0) {
 			set_post_thumbnail($post->ID, $default_image_id);
 		}
-		else {
-            $default_image_url = $imgdua;
-            $default_image_id = attachment_url_to_postid($default_image_url);
-            if ($default_image_id) {
-                set_post_thumbnail($post->ID, $default_image_id);
-            }
-        }
     }
 }
 add_action('publish_post', 'horsetools_auto_featured_image');
@@ -229,7 +288,7 @@ if(isset($horsetools_options['post-dup1'])){
 // Tạo liên kết nhân bản
 function horsetools_quick_duplicate_post_button($actions, $post) {
 	global $horsetools_options;
-    if (isset($horsetools_options['post-dup-posttype']) && in_array($post->post_type, $horsetools_options['post-dup-posttype'])) {
+    if (isset($horsetools_options['post-dup-posttype']) && is_array($horsetools_options['post-dup-posttype']) && in_array($post->post_type, $horsetools_options['post-dup-posttype'], true)) {
         $actions['duplicate'] = sprintf(
             '<a href="%s" title="%s" rel="permalink">%s</a>',
             esc_url(wp_nonce_url(admin_url('admin.php?action=duplicate_post&post=' . $post->ID), 'duplicate-post_' . $post->ID)),
@@ -243,7 +302,7 @@ add_filter('post_row_actions', 'horsetools_quick_duplicate_post_button', 10, 2);
 add_filter('page_row_actions', 'horsetools_quick_duplicate_post_button', 10, 2);
 // Tạo chức năng nhân bản nhanh
 function horsetools_quick_duplicate_post_action() {
-    if (isset($_GET['action']) && $_GET['action'] == 'duplicate_post' && isset($_GET['post'])) {
+    if (isset($_GET['action']) && is_string($_GET['action']) && $_GET['action'] == 'duplicate_post' && isset($_GET['post']) && is_scalar($_GET['post'])) {
         $post_id = absint($_GET['post']);
         check_admin_referer('duplicate-post_' . $post_id);
         $post = get_post($post_id);
@@ -270,7 +329,7 @@ function horsetools_quick_duplicate_post_action() {
             );
             $new_post_id = wp_insert_post($new_post);
             if (is_wp_error($new_post_id)) {
-                wp_die(__($new_post_id->get_error_message()));
+                wp_die( esc_html( $new_post_id->get_error_message() ) );
             }
             $taxonomies = array_map('sanitize_text_field', get_object_taxonomies($post->post_type));
             if (!empty($taxonomies) && is_array($taxonomies)) {
@@ -290,14 +349,11 @@ function horsetools_quick_duplicate_post_action() {
                     }
                 }
             }
+            $fallback     = admin_url('edit.php?post_type=' . $post->post_type);
             $redirect_url = wp_get_referer(); // Lấy URL referer
-			if ($redirect_url) {
-				wp_redirect(esc_url_raw($redirect_url)); // Quay lại trang referer
-			} else {
-				// Nếu không tìm thấy referer, quay lại trang quản lý bài viết
-				wp_redirect(esc_url_raw(admin_url('edit.php?post_type=' . $post->post_type)));
-			}
-			exit;
+            $target       = $redirect_url ? wp_validate_redirect(esc_url_raw($redirect_url), $fallback) : $fallback;
+            wp_safe_redirect($target);
+            exit;
         }
     }
 }
@@ -336,9 +392,10 @@ function horsetools_no_category_parents_rewrite_rules($flash = false) {
 add_action('init', 'horsetools_no_category_parents_rewrite_rules');
 // chuyen huong có category sang không có
 function horsetools_redirect_old_category_urls() {
-    if (is_category() && strpos($_SERVER['REQUEST_URI'], '/category/') !== false) {
-        $new_url = preg_replace('/\/category\//', '/', $_SERVER['REQUEST_URI'], 1);
-        wp_redirect(home_url($new_url), 301); // 301 redirect for permanent move
+    $req_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+    if (is_category() && '' !== $req_uri && strpos($req_uri, '/category/') !== false) {
+        $new_url = preg_replace('/\/category\//', '/', $req_uri, 1);
+        wp_safe_redirect(home_url($new_url), 301); // 301 redirect for permanent move
         exit();
     }
 }
@@ -374,7 +431,11 @@ function horsetools_post_tag_rewrite_rules($flash = false) {
         $siteurl = esc_url(home_url('/'));
         foreach ($terms as $term){
             $term_slug = $term->slug;
-            $baseterm = str_replace($siteurl,'',get_term_link($term->term_id,'post_tag'));
+            $term_link = get_term_link($term->term_id,'post_tag');
+            if (is_wp_error($term_link)) {
+                continue;
+            }
+            $baseterm = str_replace($siteurl,'',$term_link);
             add_rewrite_rule($baseterm.'?$','index.php?tag='.$term_slug,'top');
             add_rewrite_rule($baseterm.'page/([0-9]{1,})/?$', 'index.php?tag='.$term_slug.'&paged=$matches[1]','top');
             add_rewrite_rule($baseterm.'(?:feed/)?(feed|rdf|rss|rss2|atom)/?$', 'index.php?tag='.$term_slug.'&feed=$matches[1]','top');
@@ -386,9 +447,10 @@ function horsetools_post_tag_rewrite_rules($flash = false) {
 add_action('init', 'horsetools_post_tag_rewrite_rules');
 // chuyen huong tag sang khong tag
 function horsetools_redirect_old_post_tag_urls() {
-    if (is_tag() && strpos($_SERVER['REQUEST_URI'], '/tag/') !== false) {
-        $new_url = preg_replace('/\/tag\//', '/', $_SERVER['REQUEST_URI'], 1);
-        wp_redirect(home_url($new_url), 301); // 301 redirect for permanent move
+    $req_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+    if (is_tag() && '' !== $req_uri && strpos($req_uri, '/tag/') !== false) {
+        $new_url = preg_replace('/\/tag\//', '/', $req_uri, 1);
+        wp_safe_redirect(home_url($new_url), 301); // 301 redirect for permanent move
         exit();
     }
 }
@@ -414,9 +476,14 @@ add_action('init', 'horsetools_change_page_permalink', -1);
 if(isset($horsetools_options['post-alt1'])){
 function horsetools_add_description_to_media($attachment_ID) {
     $post = get_post($attachment_ID);
-    if ($post->post_type === 'attachment' && empty(get_post_meta($attachment_ID, '_wp_attachment_image_alt', true))) {
+    if (!$post || 'attachment' !== $post->post_type || empty($post->post_parent)) {
+        return;
+    }
+    if (empty(get_post_meta($attachment_ID, '_wp_attachment_image_alt', true))) {
         $post_title = get_the_title($post->post_parent);
-        update_post_meta($attachment_ID, '_wp_attachment_image_alt', $post_title);
+        if ('' !== $post_title) {
+            update_post_meta($attachment_ID, '_wp_attachment_image_alt', $post_title);
+        }
     }
 }
 add_action('add_attachment', 'horsetools_add_description_to_media');
@@ -457,9 +524,9 @@ add_action( 'pre_get_posts', 'horsetools_orderby_modified_posts' );
 if(isset($horsetools_options['post-hiden1'])){
 function horsetools_categories_hiden_home($query){
 	global $horsetools_options;
-    if ($query->is_home() && $query->is_main_query() && !empty($horsetools_options['post-hiden11'])) {
-        $id_cate = $horsetools_options['post-hiden11'];
-        $id_cate_hiden = explode(',', $id_cate);
+    if ($query->is_home() && $query->is_main_query() && !empty($horsetools_options['post-hiden11']) && is_scalar($horsetools_options['post-hiden11'])) {
+        $id_cate = (string) $horsetools_options['post-hiden11'];
+        $id_cate_hiden = array_values(array_filter(array_map('trim', explode(',', (string) $id_cate)), 'strlen'));
         $query->set('category__not_in', $id_cate_hiden);
     }
 }
@@ -470,7 +537,7 @@ if (isset($horsetools_options['post-fancy1'])){
 // Where the lightbox runs, from the scope option (posts / posts+pages / all singular).
 function horsetools_lb_on(){
 	global $horsetools_options;
-	$scope = ! empty( $horsetools_options['post-fancy-scope'] ) ? $horsetools_options['post-fancy-scope'] : 'post';
+	$scope = ( ! empty( $horsetools_options['post-fancy-scope'] ) && is_scalar( $horsetools_options['post-fancy-scope'] ) ) ? (string) $horsetools_options['post-fancy-scope'] : 'post';
 	if ( 'all' === $scope )  { return is_singular(); }
 	if ( 'page' === $scope ) { return is_singular( array( 'post', 'page' ) ); }
 	return is_singular( 'post' );
@@ -478,7 +545,7 @@ function horsetools_lb_on(){
 // Which engine is selected.
 function horsetools_lb_engine(){
 	global $horsetools_options;
-	return ( ! empty( $horsetools_options['post-fancy-engine'] ) && 'photoswipe' === $horsetools_options['post-fancy-engine'] ) ? 'photoswipe' : 'glightbox';
+	return ( ! empty( $horsetools_options['post-fancy-engine'] ) && is_scalar( $horsetools_options['post-fancy-engine'] ) && 'photoswipe' === $horsetools_options['post-fancy-engine'] ) ? 'photoswipe' : 'glightbox';
 }
 // Enqueue the chosen library. GLightbox is a normal (UMD) script; PhotoSwipe is
 // an ES module, so only its CSS is enqueued here and the JS is an inline module.
@@ -496,8 +563,8 @@ add_action( 'wp_enqueue_scripts', 'horsetools_lb_enqueue' );
 function horsetools_lb_theme_css(){
 	if ( ! horsetools_lb_on() ) { return; }
 	global $horsetools_options;
-	$theme  = ! empty( $horsetools_options['post-fancy-theme'] ) ? $horsetools_options['post-fancy-theme'] : 'dark';
-	$accent = ! empty( $horsetools_options['post-fancy-accent'] ) ? trim( $horsetools_options['post-fancy-accent'] ) : '';
+	$theme  = ( ! empty( $horsetools_options['post-fancy-theme'] ) && is_scalar( $horsetools_options['post-fancy-theme'] ) ) ? (string) $horsetools_options['post-fancy-theme'] : 'dark';
+	$accent = ( ! empty( $horsetools_options['post-fancy-accent'] ) && is_scalar( $horsetools_options['post-fancy-accent'] ) ) ? trim( (string) $horsetools_options['post-fancy-accent'] ) : '';
 	$themes = array(
 		'dark'   => array( 'bg' => 'rgba(20,20,22,.97)',    'blur' => false ),
 		'cinema' => array( 'bg' => '#000000',               'blur' => false ),
@@ -533,10 +600,10 @@ function horsetools_lb_script(){
 	if ( ! horsetools_lb_on() ) { return; }
 	$engine  = horsetools_lb_engine();
 	$gallery = isset( $horsetools_options['post-fancy11'] ) ? 'true' : 'false';
-	$cap     = ! empty( $horsetools_options['post-fancy-caption'] ) ? $horsetools_options['post-fancy-caption'] : 'alt';
-	$anim    = ! empty( $horsetools_options['post-fancy-anim'] ) ? $horsetools_options['post-fancy-anim'] : 'zoom';
+	$cap     = ( ! empty( $horsetools_options['post-fancy-caption'] ) && is_scalar( $horsetools_options['post-fancy-caption'] ) ) ? (string) $horsetools_options['post-fancy-caption'] : 'alt';
+	$anim    = ( ! empty( $horsetools_options['post-fancy-anim'] ) && is_scalar( $horsetools_options['post-fancy-anim'] ) ) ? (string) $horsetools_options['post-fancy-anim'] : 'zoom';
 	$anim    = in_array( $anim, array( 'zoom', 'fade', 'none' ), true ) ? $anim : 'zoom';
-	$slide   = ! empty( $horsetools_options['post-fancy-slide'] ) ? $horsetools_options['post-fancy-slide'] : 'slide';
+	$slide   = ( ! empty( $horsetools_options['post-fancy-slide'] ) && is_scalar( $horsetools_options['post-fancy-slide'] ) ) ? (string) $horsetools_options['post-fancy-slide'] : 'slide';
 	$slide   = in_array( $slide, array( 'slide', 'fade', 'zoom', 'none' ), true ) ? $slide : 'slide';
 	$loop    = isset( $horsetools_options['post-fancy-loop'] ) ? 'true' : 'false';
 	// Caption expression, evaluated against a DOM element named `img`.

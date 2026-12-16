@@ -2,12 +2,28 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_toc_options;
 if (isset($horsetools_toc_options['toc1'])){
+function horsetools_toc_is_hidden_page() {
+	global $horsetools_toc_options;
+	$raw = ( isset( $horsetools_toc_options['toc-page-hi'] ) && is_scalar( $horsetools_toc_options['toc-page-hi'] ) ) ? (string) $horsetools_toc_options['toc-page-hi'] : '';
+	if ( '' === trim( $raw ) ) {
+		return false;
+	}
+	$pages_list = array_values( array_filter( array_map( 'trim', explode( "\n", str_replace( "\r", '', $raw ) ) ), 'strlen' ) );
+	return ! empty( $pages_list ) && is_page( $pages_list );
+}
 # add css js chat web
 function horsetools_enqueue_toc(){
 	global $horsetools_toc_options;
-	if (isset($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype'])) {
-		$current_post_type = get_post_type();
-        if (in_array($current_post_type, $horsetools_toc_options['posttype'])) {
+	if ( ! is_singular() || horsetools_toc_is_hidden_page() ) {
+		return;
+	}
+	$post_id = get_queried_object_id();
+	if ( $post_id && 'disabled' === get_post_meta( $post_id, 'toc_status', true ) ) {
+		return;
+	}
+	if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype'])) {
+		$current_post_type = get_post_type( $post_id ? $post_id : null );
+        if (in_array($current_post_type, $horsetools_toc_options['posttype'], true)) {
 			wp_enqueue_style('htoc-css', HORSETOOLS_URL . 'link/toc/horsetoc.css', array(), HORSETOOLS_VERSION);
 			wp_enqueue_script('htoc-js', HORSETOOLS_URL . 'link/toc/horsetoc.js', array(), HORSETOOLS_VERSION, true);
 		}
@@ -28,9 +44,22 @@ add_action('wp_enqueue_scripts', 'horsetools_enqueue_toc');
  * @return string Empty when nothing usable survives.
  */
 function horsetools_toc_clean_svg( $svg ) {
-	$svg = trim( (string) $svg );
+	if ( ! is_scalar( $svg ) ) {
+		return '';
+	}
+	$svg = (string) $svg;
+	if ( function_exists( 'horsetools_svg_decode_bom' ) ) {
+		$svg = horsetools_svg_decode_bom( $svg );
+	}
+	$svg = trim( $svg );
 	if ( '' === $svg || false === stripos( $svg, '<svg' ) ) {
 		return '';
+	}
+	if ( function_exists( 'horsetools_sanitize_svg' ) ) {
+		$svg = horsetools_sanitize_svg( $svg );
+		if ( '' === $svg ) {
+			return '';
+		}
 	}
 	$common = array( 'fill' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true, 'opacity' => true, 'transform' => true, 'class' => true, 'style' => true, 'fill-rule' => true, 'clip-rule' => true );
 	$allowed = array(
@@ -65,7 +94,7 @@ function horsetools_toc_fun(){
 	} else {
 		$tagh = implode(', ', $tags); 
 	}
-	$title = !empty($horsetools_toc_options['tit-c1']) ? esc_html($horsetools_toc_options['tit-c1']) : __('Table of Contents', 'horse-tools');
+	$title = (!empty($horsetools_toc_options['tit-c1']) && is_scalar($horsetools_toc_options['tit-c1'])) ? esc_html((string) $horsetools_toc_options['tit-c1']) : __('Table of Contents', 'horse-tools');
 	$show = !empty($horsetools_toc_options['tit-c3']) ? 'ht-toc-main-open' : NULL;
 	$onnumber = !isset($horsetools_toc_options['tit-c4']) ? 'data-on="on"' : NULL;
 	$hiddenlist = isset($horsetools_toc_options['tit-c5']) ? 'style="display:none"' : NULL;
@@ -76,8 +105,8 @@ function horsetools_toc_fun(){
 	$dtocicon = function_exists( 'horsetools_brand_mark_svg' )
 		? horsetools_brand_mark_svg( 'currentColor' )
 		: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/></svg>';
-	if (isset($horsetools_toc_options['main-ico'])) {
-		$tocico_option = $horsetools_toc_options['main-ico'];
+	if (isset($horsetools_toc_options['main-ico']) && is_scalar($horsetools_toc_options['main-ico'])) {
+		$tocico_option = (string) $horsetools_toc_options['main-ico'];
 		switch ($tocico_option) {
 			case 'Icon2':
 				$tocicoset = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" fill="currentColor" class="bi bi-list-task" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2 2.5a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5V3a.5.5 0 0 0-.5-.5zM3 3H2v1h1z"/><path d="M5 3.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5M5.5 7a.5.5 0 0 0 0 1h9a.5.5 0 0 0 0-1zm0 4a.5.5 0 0 0 0 1h9a.5.5 0 0 0 0-1z"/><path fill-rule="evenodd" d="M1.5 7a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5zM2 7h1v1H2zm0 3.5a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5zm1 .5H2v1h1z"/></svg>';
@@ -114,7 +143,7 @@ function horsetools_toc_fun(){
 
 	$iconcl ='<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024"><path fill="currentColor" d="M195.2 195.2a64 64 0 0 1 90.496 0L512 421.504L738.304 195.2a64 64 0 0 1 90.496 90.496L602.496 512L828.8 738.304a64 64 0 0 1-90.496 90.496L512 602.496L285.696 828.8a64 64 0 0 1-90.496-90.496L421.504 512L195.2 285.696a64 64 0 0 1 0-90.496"/></svg>';
 	$iconhi = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024"><path fill="currentColor" d="M104.704 685.248a64 64 0 0 0 90.496 0l316.8-316.8l316.8 316.8a64 64 0 0 0 90.496-90.496L557.248 232.704a64 64 0 0 0-90.496 0L104.704 594.752a64 64 0 0 0 0 90.496"/></svg>';
-	$toc_html = '<div class="ht-toc-placeholder" data-h="'. $tagh .'" '. $onnumber .' '. $hiddenicon .'><div class="ht-toc-main '. $show .' ">
+	$toc_html = '<div class="ht-toc-placeholder" data-h="'. esc_attr($tagh) .'" '. $onnumber .' '. $hiddenicon .'><div class="ht-toc-main '. $show .' ">
 		<div class="ht-toc-close" onclick="tocclose();" style="display:none">'. $tocicoset .'</div>
 		<div class="ht-toc-tit"><span class="ht-toc-tit-sp"><span class="ht-toc-tit-svg">'. $tocicoset .'</span><span class="ht-toc-close2" onclick="tocclose();">'. $iconcl .'</span>'. $title .'</span><span class="ht-toc-tit-hi">'. $iconhi .'</span></div>
 		<div class="ht-toc-scrol">
@@ -144,11 +173,10 @@ function horsetools_toc( $content ) {
 	if ( ! is_singular() || ! in_the_loop() || ! is_main_query() || is_feed() || get_the_ID() !== get_queried_object_id() ) {
 		return $content;
 	}	global $horsetools_toc_options;
-	$pages_list = explode("\n", str_replace("\r", "",  $horsetools_toc_options['toc-page-hi'] ?? ''));
 	$toc_status = get_post_meta(get_the_ID(), 'toc_status', true);
-	if (isset($horsetools_toc_options['posttype']) && !isset($horsetools_toc_options['tag']) && !empty($horsetools_toc_options['posttype']) && !is_page($pages_list) && $toc_status !== 'disabled') {
+	if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && !isset($horsetools_toc_options['tag']) && !empty($horsetools_toc_options['posttype']) && !horsetools_toc_is_hidden_page() && $toc_status !== 'disabled') {
 		$current_post_type = get_post_type();
-        if (in_array($current_post_type, $horsetools_toc_options['posttype'])) {
+        if (in_array($current_post_type, $horsetools_toc_options['posttype'], true)) {
 			$settoc = !isset($horsetools_toc_options['shortcode']) ? horsetools_toc_fun() : NULL;
 			return $settoc .'<div id="ht-toc">'. $content . '</div>';
 		}		
@@ -159,11 +187,10 @@ add_filter( 'the_content', 'horsetools_toc' );
 # shortcode
 function horsetools_toc_shortcode($atts) {
 	global $horsetools_toc_options;
-	$pages_list = explode("\n", str_replace("\r", "",  $horsetools_toc_options['toc-page-hi'] ?? ''));
 	$toc_status = get_post_meta(get_the_ID(), 'toc_status', true);
-	if (isset($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype']) && !is_page($pages_list) && $toc_status !== 'disabled') {
+	if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype']) && !horsetools_toc_is_hidden_page() && $toc_status !== 'disabled') {
 		$current_post_type = get_post_type();
-        if (in_array($current_post_type, $horsetools_toc_options['posttype'])) {
+        if (in_array($current_post_type, $horsetools_toc_options['posttype'], true)) {
 		$settoc = isset($horsetools_toc_options['shortcode']) ? horsetools_toc_fun() : NULL;
 		return $settoc;
 		}
@@ -174,7 +201,10 @@ add_shortcode('horsetoc', 'horsetools_toc_shortcode');
 # vi tri tuy bien theo the h
 function horsetools_toc_after( $insertion, $paragraph_id, $content ) {
 	global $horsetools_toc_options;
-	$tag = !empty($horsetools_toc_options['tag1']) ? preg_replace('/[^a-z0-9]/i', '', (string) $horsetools_toc_options['tag1']) : 'h2';
+	$tag = (!empty($horsetools_toc_options['tag1']) && is_scalar($horsetools_toc_options['tag1'])) ? preg_replace('/[^a-z0-9]/i', '', (string) $horsetools_toc_options['tag1']) : 'h2';
+	if ( '' === $tag ) {
+		$tag = 'h2';
+	}
     $pattern = "/(<$tag\b[^>]*>)(.*?)(<\/$tag>)/is";
     $matches = array();
     preg_match_all($pattern, $content, $matches, PREG_OFFSET_CAPTURE);
@@ -208,13 +238,12 @@ function horsetools_add_content_toc($content) {
 	if ( ! is_singular() || ! in_the_loop() || ! is_main_query() || is_feed() || get_the_ID() !== get_queried_object_id() ) {
 		return $content;
 	}	global $horsetools_toc_options;
-	$pages_list = explode("\n", str_replace("\r", "",  $horsetools_toc_options['toc-page-hi'] ?? ''));
 	$toc_status = get_post_meta(get_the_ID(), 'toc_status', true);
-	if (isset($horsetools_toc_options['posttype']) && isset($horsetools_toc_options['tag']) && !empty($horsetools_toc_options['posttype']) && !is_page($pages_list) && $toc_status !== 'disabled'){
+	if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && isset($horsetools_toc_options['tag']) && !empty($horsetools_toc_options['posttype']) && !horsetools_toc_is_hidden_page() && $toc_status !== 'disabled'){
 		$current_post_type = get_post_type();
-        if (in_array($current_post_type, $horsetools_toc_options['posttype'])) {
+        if (in_array($current_post_type, $horsetools_toc_options['posttype'], true)) {
 		$settoc = !isset($horsetools_toc_options['shortcode']) ? horsetools_toc_fun() : NULL;
-		$pin = !empty($horsetools_toc_options['tag2']) ? absint($horsetools_toc_options['tag2']) : '1';
+		$pin = (!empty($horsetools_toc_options['tag2']) && is_scalar($horsetools_toc_options['tag2'])) ? absint($horsetools_toc_options['tag2']) : 1;
 		return '<div id="ht-toc">'. horsetools_toc_after($settoc, $pin, $content) .'</div>';
 		}
 	}
@@ -224,11 +253,14 @@ add_filter('the_content', 'horsetools_add_content_toc');
 # color
 function horsetools_color_toc(){
 	global $horsetools_toc_options;
-	$pages_list = explode("\n", str_replace("\r", "",  $horsetools_toc_options['toc-page-hi'] ?? ''));
-	$toc_status = get_post_meta(get_the_ID(), 'toc_status', true);
-	if (isset($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype']) && !is_page($pages_list) && $toc_status !== 'disabled') {
-		$current_post_type = get_post_type();
-		if (in_array($current_post_type, $horsetools_toc_options['posttype'])) {
+	if ( ! is_singular() || horsetools_toc_is_hidden_page() ) {
+		return;
+	}
+	$post_id = get_queried_object_id();
+	$toc_status = $post_id ? get_post_meta($post_id, 'toc_status', true) : '';
+	if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype']) && $toc_status !== 'disabled') {
+		$current_post_type = get_post_type($post_id ? $post_id : null);
+		if (in_array($current_post_type, $horsetools_toc_options['posttype'], true)) {
 				echo '<style>';
 				if (isset($horsetools_toc_options['main-color'])){
 				$bgr = !empty($horsetools_toc_options['main-c1']) ? '--tocbgr:'. horsetools_css_color($horsetools_toc_options['main-c1']) .';' : NULL;
@@ -254,9 +286,15 @@ function horsetools_color_toc(){
 				
 				echo ':root{'. $bgr . $bor . $titback . $tittext . $ticon . $lin . $sec . $lig . $nutbgr . $nutbor . $nutico . $mradius . $nradius . $fontsize .'} '. $scr;
 				}
-				$piton = isset($horsetools_toc_options['main-her1']) && $horsetools_toc_options['main-her1'] == 'Left' ? '.ht-toc-close{right:-55px;left:unset;}.ht-toc-main.ht-toc-main-vuot.ht-toc-main-open{left:10px;right:unset;}.ht-toc-main-vuot {left:-350px;right:unset;transition:left 0.7s ease;}@media(max-width: 400px){.ht-toc-main-open{left: unset;right: 10px !important;}}' : NULL;
-				$long = !empty($horsetools_toc_options['main-her2']) && $horsetools_toc_options['main-her2'] != 30 ? '.ht-toc-close {top: '. horsetools_css_number($horsetools_toc_options['main-her2'], '30') .'%;}' : NULL;
-				$bien = !empty($horsetools_toc_options['main-her3']) && isset($horsetools_toc_options['main-her1']) && $horsetools_toc_options['main-her1'] == 'Left' ? '.ht-toc-close {right: -'. horsetools_css_number($horsetools_toc_options['main-her3']) .'px;left: unset}' : '.ht-toc-close {left: -'. horsetools_css_number($horsetools_toc_options['main-her3']) .'px;}';
+				$piton = (isset($horsetools_toc_options['main-her1']) && is_scalar($horsetools_toc_options['main-her1']) && $horsetools_toc_options['main-her1'] == 'Left') ? '.ht-toc-close{right:-55px;left:unset;}.ht-toc-main.ht-toc-main-vuot.ht-toc-main-open{left:10px;right:unset;}.ht-toc-main-vuot {left:-350px;right:unset;transition:left 0.7s ease;}@media(max-width: 400px){.ht-toc-main-open{left: unset;right: 10px !important;}}' : NULL;
+				$long = (!empty($horsetools_toc_options['main-her2']) && is_scalar($horsetools_toc_options['main-her2']) && $horsetools_toc_options['main-her2'] != 30) ? '.ht-toc-close {top: '. horsetools_css_number($horsetools_toc_options['main-her2'], '30') .'%;}' : NULL;
+				$bien = null;
+				if ( ! empty( $horsetools_toc_options['main-her3'] ) ) {
+					$her3 = horsetools_css_number( $horsetools_toc_options['main-her3'], '55' );
+					$bien = ( isset( $horsetools_toc_options['main-her1'] ) && is_scalar( $horsetools_toc_options['main-her1'] ) && 'Left' === $horsetools_toc_options['main-her1'] )
+						? '.ht-toc-close {right: -' . $her3 . 'px;left: unset}'
+						: '.ht-toc-close {left: -' . $her3 . 'px;}';
+				}
 				echo $piton . $long . $bien;
 				echo '</style>';
 		}
@@ -267,9 +305,11 @@ add_action('wp_footer', 'horsetools_color_toc');
 # nut bat tat toc o page, post, product
 function horsetools_add_toc_metabox() {
     global $horsetools_toc_options;
-    if (isset($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype'])) {
-        $custom_post_types = $horsetools_toc_options['posttype']; 
-        add_meta_box('toc_metabox', __('TOC Settings', 'horse-tools'),'horsetools_render_toc_metabox', $custom_post_types,'side', 'high');
+    if (isset($horsetools_toc_options['posttype']) && is_array($horsetools_toc_options['posttype']) && !empty($horsetools_toc_options['posttype'])) {
+        $custom_post_types = array_values( array_filter( $horsetools_toc_options['posttype'], 'is_scalar' ) );
+        if ( ! empty( $custom_post_types ) ) {
+            add_meta_box('toc_metabox', __('TOC Settings', 'horse-tools'),'horsetools_render_toc_metabox', $custom_post_types,'side', 'high');
+        }
     }
 }
 add_action('add_meta_boxes', 'horsetools_add_toc_metabox');
@@ -290,20 +330,30 @@ function horsetools_render_toc_metabox($post) {
     wp_nonce_field('horsetools_save_toc_metabox', 'horsetools_toc_metabox_nonce');
 }
 function horsetools_save_toc_metabox($post_id) {
-    if (!isset($_POST['horsetools_toc_metabox_nonce']) || !wp_verify_nonce($_POST['horsetools_toc_metabox_nonce'], 'horsetools_save_toc_metabox')) {
+    if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+        return;
+    }
+    if (function_exists('wp_is_post_revision') && wp_is_post_revision($post_id)) {
+        return;
+    }
+    if (!isset($_POST['horsetools_toc_metabox_nonce']) || !is_string($_POST['horsetools_toc_metabox_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['horsetools_toc_metabox_nonce'])), 'horsetools_save_toc_metabox')) {
         return;
     }
     if (!current_user_can('edit_post', $post_id)) {
         return;
     }
-    if (isset($_POST['toc_status'])) {
-        update_post_meta($post_id, 'toc_status', sanitize_text_field($_POST['toc_status']));
+    if (isset($_POST['toc_status']) && is_string($_POST['toc_status'])) {
+        $status = sanitize_key(wp_unslash($_POST['toc_status']));
+        if (in_array($status, array('enabled', 'disabled'), true)) {
+            update_post_meta($post_id, 'toc_status', $status);
+        }
     }
 }
 add_action('save_post', 'horsetools_save_toc_metabox');
 # add rankmath
 function horsetools_add_toc_rankmathseo($toc_plugins) {
-    $toc_plugins['horsetools/horsetools.php'] = 'Horse Tools';
+    $plugin_base = defined('HORSETOOLS_BASE') ? HORSETOOLS_BASE : 'horse-tools/horse-tools.php';
+    $toc_plugins[$plugin_base] = 'Horse Tools';
     return $toc_plugins;
 }
 add_filter('rank_math/researches/toc_plugins', 'horsetools_add_toc_rankmathseo');

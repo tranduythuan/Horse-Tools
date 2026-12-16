@@ -1,11 +1,10 @@
 jQuery(document).ready(function($){
     if ($("#googleads").height() > 1) {
-        console.log("No ad blocker detected");
         $("#ht-blocker").html("");
     } else {
-        console.log("Detects ad blockers");
 		$("#ht-blocker").css("display", "block");
-		var htblockid = document.getElementById('ht-blockid').dataset.enabled === 'true';
+		var blockEl = document.getElementById('ht-blockid');
+		var htblockid = blockEl && blockEl.dataset && blockEl.dataset.enabled === 'true';
 		if (!htblockid) {
 			function blockScrollEvent(event) {
 			$(window).scrollTop(0);

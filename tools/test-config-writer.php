@@ -17,6 +17,24 @@
 
 define( 'ABSPATH', __DIR__ . '/' );
 
+$work = sys_get_temp_dir() . '/ht-cfg-test-' . bin2hex( random_bytes( 4 ) );
+mkdir( $work );
+register_shutdown_function(
+	function () use ( $work ) {
+		if ( ! is_dir( $work ) ) {
+			return;
+		}
+		$it = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $work, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $it as $item ) {
+			$item->isDir() ? @rmdir( $item->getPathname() ) : @unlink( $item->getPathname() );
+		}
+		@rmdir( $work );
+	}
+);
+
 // The class is defined inside `if ( ! class_exists( ... ) )` and the file also
 // registers hooks, so pull out just the class.
 $src   = file_get_contents( dirname( __DIR__ ) . '/inc/debug.php' );
@@ -29,10 +47,13 @@ for ( $i = strpos( $src, '{', $start ), $len = strlen( $src ); $i < $len; $i++ )
 		if ( 0 === $depth ) { $end = $i; break; }
 	}
 }
-$tmpclass = __DIR__ . '/_extracted-config-writer.php';
+$tmpclass = $work . '/extracted-config-writer.php';
 file_put_contents( $tmpclass, "<?php\n" . substr( $src, $start, $end - $start + 1 ) . "\n" );
-require $tmpclass;
-unlink( $tmpclass );
+try {
+	require $tmpclass;
+} finally {
+	@unlink( $tmpclass );
+}
 
 $pass = 0;
 $fail = 0;
@@ -44,8 +65,6 @@ function eq( $got, $want, $what ) {
 	ok( $got === $want, $what . ( $got === $want ? '' : ' — got ' . var_export( $got, true ) ) );
 }
 
-$work = sys_get_temp_dir() . '/ht-cfg-test-' . bin2hex( random_bytes( 4 ) );
-mkdir( $work );
 $cfg = $work . '/wp-config.php';
 
 /** A wp-config.php shaped like a real one. */

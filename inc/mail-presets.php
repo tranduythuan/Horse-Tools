@@ -141,7 +141,7 @@ function horsetools_mail_preset( $key ) {
 /** Which service the owner picked, if any. */
 function horsetools_mail_preset_key() {
 	global $horsetools_options;
-	$key = isset( $horsetools_options['mail-preset'] ) ? (string) $horsetools_options['mail-preset'] : '';
+	$key = ( isset( $horsetools_options['mail-preset'] ) && is_scalar( $horsetools_options['mail-preset'] ) ) ? (string) $horsetools_options['mail-preset'] : '';
 	return ( null !== horsetools_mail_preset( $key ) ) ? $key : '';
 }
 
@@ -156,7 +156,7 @@ function horsetools_mail_preset_key() {
  */
 function horsetools_mail_preset_detect() {
 	global $horsetools_options;
-	$host = isset( $horsetools_options['mail-gsmtp15'] ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp15'] ) ) : '';
+	$host = ( isset( $horsetools_options['mail-gsmtp15'] ) && is_scalar( $horsetools_options['mail-gsmtp15'] ) ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp15'] ) ) : '';
 	if ( '' === $host ) {
 		return '';
 	}
@@ -216,8 +216,8 @@ function horsetools_mail_from_warning() {
 		return '';
 	}
 
-	$user = isset( $horsetools_options['mail-gsmtp13'] ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp13'] ) ) : '';
-	$from = isset( $horsetools_options['mail-gsmtp12'] ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp12'] ) ) : '';
+	$user = ( isset( $horsetools_options['mail-gsmtp13'] ) && is_scalar( $horsetools_options['mail-gsmtp13'] ) ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp13'] ) ) : '';
+	$from = ( isset( $horsetools_options['mail-gsmtp12'] ) && is_scalar( $horsetools_options['mail-gsmtp12'] ) ) ? strtolower( trim( (string) $horsetools_options['mail-gsmtp12'] ) ) : '';
 	if ( '' === $user || '' === $from || $user === $from ) {
 		return '';
 	}

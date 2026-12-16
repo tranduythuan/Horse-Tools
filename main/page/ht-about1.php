@@ -10,14 +10,19 @@ global $horsetools_options; ?>
 	<p>Lang: <b><?php echo esc_html($lang=get_bloginfo("language")); ?></b></p>
 	<p>PHP: <b><?php echo esc_html(phpversion()); ?></b></p>
 	<p><?php horsetools_display_db_info(); ?></p>
-	<p><?php echo esc_html($_SERVER['SERVER_SOFTWARE']); ?></p>
+	<p><?php echo esc_html( isset( $_SERVER['SERVER_SOFTWARE'] ) ? (string) $_SERVER['SERVER_SOFTWARE'] : '' ); ?></p>
 	<p>
 	<?php
-	$active_plugins = get_option('active_plugins');
+	$active_plugins = get_option('active_plugins', array());
 	echo 'Plugin: ';
-	foreach ($active_plugins as $plugin_path) {
-		$plugin_info = get_plugin_data(WP_PLUGIN_DIR . '/' . $plugin_path);
-		echo '<b>'. esc_html($plugin_info['Name']) . '</b>, ';
+	if ( is_array( $active_plugins ) ) {
+		foreach ($active_plugins as $plugin_path) {
+			$plugin_file = WP_PLUGIN_DIR . '/' . $plugin_path;
+			if ( file_exists( $plugin_file ) ) {
+				$plugin_info = get_plugin_data( $plugin_file );
+				echo '<b>'. esc_html($plugin_info['Name']) . '</b>, ';
+			}
+		}
 	}
 	?>
 	</p>

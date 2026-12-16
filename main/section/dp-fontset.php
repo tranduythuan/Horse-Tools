@@ -41,13 +41,15 @@ if ( empty( $fontsData ) ) {
 					echo '<div class="ht-font-box">';
 					for ($i = 1; $i <= 14; $i++) { 
 					echo '<div class="ht-font-sel">' . $p_contents[$i - 1] . ''; 
-						$selected = ($horsetools_fontset_options['font' . $i] ?? '') === 'Default' ? 'selected="selected"' : ''; ?>
+						$ht_cur_font = ( is_array($horsetools_fontset_options) && isset($horsetools_fontset_options['font' . $i]) && is_scalar($horsetools_fontset_options['font' . $i]) ) ? (string) $horsetools_fontset_options['font' . $i] : '';
+						$selected = ($ht_cur_font === 'Default') ? 'selected="selected"' : ''; ?>
 						<p>
 						<select name="horsetools_fontset_settings[font<?php echo $i; ?>]" class="font-select select2" style="width:100%;">
 							<option value="Default" <?php echo $selected; ?>>Default</option> 
 							<?php 
 							foreach ($fontsData as $fontData) {
-								$selected = ($horsetools_fontset_options['font' . $i] ?? '') === $fontData['font_name'] ? 'selected="selected"' : ''; ?>
+								if ( ! is_array( $fontData ) || ! isset( $fontData['font_name'] ) || ! is_scalar( $fontData['font_name'] ) ) { continue; }
+								$selected = ($ht_cur_font === (string) $fontData['font_name']) ? 'selected="selected"' : ''; ?>
 								<option value="<?php echo esc_attr($fontData['font_name']); ?>" <?php echo $selected; ?>><?php echo esc_html($fontData['font_name']); ?></option>
 							<?php } ?>
 						</select>

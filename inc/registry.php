@@ -67,20 +67,58 @@ function horsetools_option_names() {
  * @return mixed
  */
 function horsetools_opt( $module, $key = '', $default = null ) {
-	static $cache = array();
+	global $horsetools_opt_cache;
+
+	if ( ! is_array( $horsetools_opt_cache ) ) {
+		$horsetools_opt_cache = array();
+	}
 
 	$map = horsetools_module_map();
 	if ( ! isset( $map[ $module ] ) ) {
 		return $default;
 	}
-	if ( ! array_key_exists( $module, $cache ) ) {
-		$value            = get_option( $map[ $module ], array() );
-		$cache[ $module ] = is_array( $value ) ? $value : array();
+	if ( ! array_key_exists( $module, $horsetools_opt_cache ) ) {
+		$value                            = get_option( $map[ $module ], array() );
+		$horsetools_opt_cache[ $module ] = is_array( $value ) ? $value : array();
 	}
 	if ( '' === $key ) {
-		return $cache[ $module ];
+		return $horsetools_opt_cache[ $module ];
 	}
-	return array_key_exists( $key, $cache[ $module ] ) ? $cache[ $module ][ $key ] : $default;
+	return array_key_exists( $key, $horsetools_opt_cache[ $module ] ) ? $horsetools_opt_cache[ $module ][ $key ] : $default;
+}
+
+/**
+ * Flush cached option group(s) so mid-request writes (e.g. import/reset) are visible immediately.
+ *
+ * @param string $module Optional module key from horsetools_module_map(), or '' to clear all.
+ */
+function horsetools_opt_flush( $module = '' ) {
+	global $horsetools_opt_cache;
+	if ( ! is_array( $horsetools_opt_cache ) || '' === $module ) {
+		$horsetools_opt_cache = array();
+		return;
+	}
+	unset( $horsetools_opt_cache[ $module ] );
+}
+
+/**
+ * Invalidate the in-request option cache whenever WordPress updates/adds/deletes a plugin option.
+ *
+ * @param string $option Option name.
+ */
+function horsetools_opt_on_change( $option ) {
+	static $reverse = null;
+	if ( null === $reverse ) {
+		$reverse = array_flip( horsetools_module_map() );
+	}
+	if ( isset( $reverse[ $option ] ) ) {
+		horsetools_opt_flush( $reverse[ $option ] );
+	}
+}
+if ( function_exists( 'add_action' ) ) {
+	add_action( 'updated_option', 'horsetools_opt_on_change' );
+	add_action( 'added_option', 'horsetools_opt_on_change' );
+	add_action( 'deleted_option', 'horsetools_opt_on_change' );
 }
 
 /* -------------------------------------------------------------------------

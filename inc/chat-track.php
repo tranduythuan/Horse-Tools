@@ -294,9 +294,11 @@ function horsetools_track_has_gtm() {
  */
 function horsetools_track_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array(), 403 );
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_track_probe' );
+	if ( false === check_ajax_referer( 'horsetools_track_probe', false, false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Security check failed.', 'horse-tools' ) ), 403 );
+	}
 	wp_send_json_success( horsetools_track_detect() );
 }
 add_action( 'wp_ajax_horsetools_track_probe', 'horsetools_track_ajax' );

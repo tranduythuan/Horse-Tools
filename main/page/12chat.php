@@ -13,7 +13,7 @@ if ( ! function_exists( 'horsetools_services_get' ) ) {
 global $horsetools_options; ?>
 <div class="ht-on">
 <label class="nut-hton">
-<input class="toggle-checkbox" id="check12" data-target="play12" type="checkbox" name="horsetools_settings[chat]" value="1" <?php if ( isset($horsetools_options['chat']) && 1 == $horsetools_options['chat'] ) echo 'checked="checked"'; ?> />
+<input class="toggle-checkbox" id="check12" data-target="play12" type="checkbox" name="horsetools_settings[chat]" value="1" <?php if ( isset($horsetools_options['chat']) && is_scalar($horsetools_options['chat']) && 1 == $horsetools_options['chat'] ) echo 'checked="checked"'; ?> />
 <span class="htder"></span></label>
 <label class="ht-on-right"><?php _e('ON/OFF', 'horse-tools'); ?></label>
 </div>
@@ -46,57 +46,57 @@ global $horsetools_options; ?>
   <h3><i class="ti ti-message"></i> <?php _e('Create a chat feature for users', 'horse-tools') ?></h3>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nut1]" value="1" <?php if ( isset($horsetools_options['chat-nut1']) && 1 == $horsetools_options['chat-nut1'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nut1]" value="1" <?php if ( isset($horsetools_options['chat-nut1']) && is_scalar($horsetools_options['chat-nut1']) && 1 == $horsetools_options['chat-nut1'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Enable chat button', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nut-js]" value="1" <?php if ( isset($horsetools_options['chat-nut-js']) && 1 == $horsetools_options['chat-nut-js'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nut-js]" value="1" <?php if ( isset($horsetools_options['chat-nut-js']) && is_scalar($horsetools_options['chat-nut-js']) && 1 == $horsetools_options['chat-nut-js'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Hide chat button when scrolling down', 'horse-tools'); ?></label>
 	</p>
 	<h4><?php _e('Display options', 'horse-tools'); ?></h4>
 	<div id="ht-skin-pick" class="htp-grid"></div>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('The Avatar, Live-chat and Tab-widget skins use the fields below.', 'horse-tools'); ?></p>
-	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Avatar image URL (Avatar / Live-chat skin)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-avatar]" value="<?php if(!empty($horsetools_options['chat-avatar'])){echo esc_attr($horsetools_options['chat-avatar']);} ?>" /></p>
-	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Greeting message (Live-chat skin)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-greet]" value="<?php if(!empty($horsetools_options['chat-greet'])){echo esc_attr($horsetools_options['chat-greet']);} ?>" /></p>
-	<p><textarea style="height:70px" class="ht-code-textarea" name="horsetools_settings[chat-quick]" placeholder="<?php esc_attr_e( 'Quick replies, one per line as  Label|https://link  (Live-chat skin)', 'horse-tools' ); ?>"><?php if(!empty($horsetools_options['chat-quick'])){echo esc_textarea($horsetools_options['chat-quick']);} ?></textarea></p>
-	<p><textarea style="height:90px" class="ht-code-textarea" name="horsetools_settings[chat-hours]" placeholder="<?php esc_attr_e( 'Opening hours, one line per day (Tab-widget skin)', 'horse-tools' ); ?>"><?php if(!empty($horsetools_options['chat-hours'])){echo esc_textarea($horsetools_options['chat-hours']);} ?></textarea></p>
+	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Avatar image URL (Avatar / Live-chat skin)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-avatar]" value="<?php if(!empty($horsetools_options['chat-avatar']) && is_scalar($horsetools_options['chat-avatar'])){echo esc_attr((string) $horsetools_options['chat-avatar']);} ?>" /></p>
+	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Greeting message (Live-chat skin)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-greet]" value="<?php if(!empty($horsetools_options['chat-greet']) && is_scalar($horsetools_options['chat-greet'])){echo esc_attr((string) $horsetools_options['chat-greet']);} ?>" /></p>
+	<p><textarea style="height:70px" class="ht-code-textarea" name="horsetools_settings[chat-quick]" placeholder="<?php esc_attr_e( 'Quick replies, one per line as  Label|https://link  (Live-chat skin)', 'horse-tools' ); ?>"><?php if(!empty($horsetools_options['chat-quick']) && is_scalar($horsetools_options['chat-quick'])){echo esc_textarea((string) $horsetools_options['chat-quick']);} ?></textarea></p>
+	<p><textarea style="height:90px" class="ht-code-textarea" name="horsetools_settings[chat-hours]" placeholder="<?php esc_attr_e( 'Opening hours, one line per day (Tab-widget skin)', 'horse-tools' ); ?>"><?php if(!empty($horsetools_options['chat-hours']) && is_scalar($horsetools_options['chat-hours'])){echo esc_textarea((string) $horsetools_options['chat-hours']);} ?></textarea></p>
 
 	<h4><?php _e('Extras', 'horse-tools'); ?></h4>
-	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Pre-filled message for WhatsApp / SMS (optional)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-msg]" value="<?php if(!empty($horsetools_options['chat-msg'])){echo esc_attr($horsetools_options['chat-msg']);} ?>" /></p>
+	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Pre-filled message for WhatsApp / SMS (optional)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-msg]" value="<?php if(!empty($horsetools_options['chat-msg']) && is_scalar($horsetools_options['chat-msg'])){echo esc_attr((string) $horsetools_options['chat-msg']);} ?>" /></p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-bubble]" value="1" <?php if ( isset($horsetools_options['chat-bubble']) && 1 == $horsetools_options['chat-bubble'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-bubble]" value="1" <?php if ( isset($horsetools_options['chat-bubble']) && is_scalar($horsetools_options['chat-bubble']) && 1 == $horsetools_options['chat-bubble'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Show a greeting bubble near the button', 'horse-tools'); ?></label>
 	</p>
-	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Greeting bubble text (e.g. Hi! Need help?)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-bubble-text]" value="<?php if(!empty($horsetools_options['chat-bubble-text'])){echo esc_attr($horsetools_options['chat-bubble-text']);} ?>" /></p>
+	<p><input class="ht-input-big" placeholder="<?php esc_attr_e( 'Greeting bubble text (e.g. Hi! Need help?)', 'horse-tools' ); ?>" type="text" name="horsetools_settings[chat-bubble-text]" value="<?php if(!empty($horsetools_options['chat-bubble-text']) && is_scalar($horsetools_options['chat-bubble-text'])){echo esc_attr((string) $horsetools_options['chat-bubble-text']);} ?>" /></p>
 	<p>
-	<input class="ht-input-small" type="number" min="0" max="60" placeholder="3" name="horsetools_settings[chat-bubble-delay]" value="<?php if(isset($horsetools_options['chat-bubble-delay']) && $horsetools_options['chat-bubble-delay']!==''){echo (int)$horsetools_options['chat-bubble-delay'];} ?>" />
+	<input class="ht-input-small" type="number" min="0" max="60" placeholder="3" name="horsetools_settings[chat-bubble-delay]" value="<?php if(isset($horsetools_options['chat-bubble-delay']) && is_scalar($horsetools_options['chat-bubble-delay']) && $horsetools_options['chat-bubble-delay']!==''){echo (int)$horsetools_options['chat-bubble-delay'];} ?>" />
 	<label class="ht-label-right"><?php _e('Seconds before the bubble appears', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-qr]" value="1" <?php if ( isset($horsetools_options['chat-qr']) && 1 == $horsetools_options['chat-qr'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-qr]" value="1" <?php if ( isset($horsetools_options['chat-qr']) && is_scalar($horsetools_options['chat-qr']) && 1 == $horsetools_options['chat-qr'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Show a scan-to-open QR on desktop (Zalo, WhatsApp, Telegram, Viber, Line; WeChat always)', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-bh]" value="1" <?php if ( isset($horsetools_options['chat-bh']) && 1 == $horsetools_options['chat-bh'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-bh]" value="1" <?php if ( isset($horsetools_options['chat-bh']) && is_scalar($horsetools_options['chat-bh']) && 1 == $horsetools_options['chat-bh'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Business hours (shows Online / Away on the Live-chat, Card and Avatar skins)', 'horse-tools'); ?></label>
 	</p>
 	<p>
-	<input class="ht-input-small" type="time" name="horsetools_settings[chat-bh-open]" value="<?php echo esc_attr( $horsetools_options['chat-bh-open'] ?? '' ); ?>" />
-	<input class="ht-input-small" type="time" name="horsetools_settings[chat-bh-close]" value="<?php echo esc_attr( $horsetools_options['chat-bh-close'] ?? '' ); ?>" />
+	<input class="ht-input-small" type="time" name="horsetools_settings[chat-bh-open]" value="<?php echo esc_attr( ( isset( $horsetools_options['chat-bh-open'] ) && is_scalar( $horsetools_options['chat-bh-open'] ) ) ? (string) $horsetools_options['chat-bh-open'] : '' ); ?>" />
+	<input class="ht-input-small" type="time" name="horsetools_settings[chat-bh-close]" value="<?php echo esc_attr( ( isset( $horsetools_options['chat-bh-close'] ) && is_scalar( $horsetools_options['chat-bh-close'] ) ) ? (string) $horsetools_options['chat-bh-close'] : '' ); ?>" />
 	<label class="ht-label-right"><?php _e('Open – close time', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<?php
-	$horsetools_bh_days = ( isset($horsetools_options['chat-bh-days']) && is_array($horsetools_options['chat-bh-days']) ) ? array_map('intval', $horsetools_options['chat-bh-days']) : array();
+	$horsetools_bh_days = ( isset($horsetools_options['chat-bh-days']) && is_array($horsetools_options['chat-bh-days']) ) ? array_map('intval', array_filter($horsetools_options['chat-bh-days'], 'is_scalar')) : array();
 	$horsetools_daynames = array( 1 => __('Mon','horse-tools'), 2 => __('Tue','horse-tools'), 3 => __('Wed','horse-tools'), 4 => __('Thu','horse-tools'), 5 => __('Fri','horse-tools'), 6 => __('Sat','horse-tools'), 0 => __('Sun','horse-tools') );
 	foreach ( $horsetools_daynames as $dnum => $dname ) {
 		$dchk = in_array($dnum, $horsetools_bh_days, true) ? 'checked="checked"' : '';
@@ -104,7 +104,7 @@ global $horsetools_options; ?>
 	}
 	?>
 	</p>
-	<input type="hidden" name="horsetools_settings[chat-nut-skin]" id="chat-nut-skin" value="<?php if(!empty($horsetools_options['chat-nut-skin'])){echo sanitize_text_field($horsetools_options['chat-nut-skin']);} else {echo sanitize_text_field('Default');} ?>" />
+	<input type="hidden" name="horsetools_settings[chat-nut-skin]" id="chat-nut-skin" value="<?php if(!empty($horsetools_options['chat-nut-skin']) && is_scalar($horsetools_options['chat-nut-skin'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nut-skin']) );} else {echo esc_attr( sanitize_text_field('Default') );} ?>" />
 	<h4><?php _e('Configure buttons', 'horse-tools'); ?></h4>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Pick a channel (Zalo, Messenger, Phone…) and its logo is added automatically — no icon needed.', 'horse-tools'); ?><br>
 	<b><?php _e('Custom / Maps:', 'horse-tools'); ?></b> <?php _e('Enter link', 'horse-tools'); ?> · <b><?php _e('Phone, SMS, Messenger, Telegram, Zalo, Whatsapp, Viber, Skype, Tiktok, Mail:', 'horse-tools'); ?></b> <?php _e('Enter ID', 'horse-tools'); ?><br>
@@ -141,14 +141,14 @@ global $horsetools_options; ?>
 	<?php endif; ?>
 	<select name="horsetools_settings[chat-nut11]">
 	<?php foreach($styles as $style) { ?>
-	<?php if(isset($horsetools_options['chat-nut11']) && $horsetools_options['chat-nut11'] == $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
-	<option value="<?php echo $style; ?>" <?php echo $selected; ?>><?php echo esc_html( $ht_style_label( $style ) ); ?></option>
+	<?php if(isset($horsetools_options['chat-nut11']) && is_scalar($horsetools_options['chat-nut11']) && (string) $horsetools_options['chat-nut11'] === $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
+	<option value="<?php echo esc_attr($style); ?>" <?php echo $selected; ?>><?php echo esc_html( $ht_style_label( $style ) ); ?></option>
 	<?php } ?>
 	</select>
 	<div class="ht-button-grid-in">
-	<input class="ht-input-big" placeholder="<?php _e('Enter button name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut21]" value="<?php if(!empty($horsetools_options['chat-nut21'])){echo sanitize_text_field($horsetools_options['chat-nut21']);} ?>" />
-	<input class="ht-input-big" placeholder="<?php _e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut31]" value="<?php if(!empty($horsetools_options['chat-nut31'])){echo sanitize_text_field($horsetools_options['chat-nut31']);} ?>" />
-	<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut41]" placeholder="<?php _e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nut41'])){echo esc_textarea($horsetools_options['chat-nut41']);} ?></textarea>
+	<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter button name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut21]" value="<?php if(!empty($horsetools_options['chat-nut21']) && is_scalar($horsetools_options['chat-nut21'])){echo esc_attr((string) $horsetools_options['chat-nut21']);} ?>" />
+	<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut31]" value="<?php if(!empty($horsetools_options['chat-nut31']) && is_scalar($horsetools_options['chat-nut31'])){echo esc_attr((string) $horsetools_options['chat-nut31']);} ?>" />
+	<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut41]" placeholder="<?php esc_attr_e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nut41']) && is_scalar($horsetools_options['chat-nut41'])){echo esc_textarea((string) $horsetools_options['chat-nut41']);} ?></textarea>
 	</div>
 	<div class="fr-move"><i class="ti ti-grip-vertical"></i></div>
 	</div>
@@ -157,19 +157,23 @@ global $horsetools_options; ?>
 		foreach ($horsetools_options as $key => $value) {
 			if (preg_match('/^chat-nut1(\d+)$/', $key, $matches) && $matches[1] != 1) {
 				$n = $matches[1];
-				echo '<div data-id="' . $n . '" class="ui-state-default ht-button-grid">';
-				echo '<select name="horsetools_settings[chat-nut1' . $n . ']">';
+				$nut2_val = (isset($horsetools_options['chat-nut2' . $n]) && is_scalar($horsetools_options['chat-nut2' . $n])) ? (string) $horsetools_options['chat-nut2' . $n] : '';
+				$nut3_val = (isset($horsetools_options['chat-nut3' . $n]) && is_scalar($horsetools_options['chat-nut3' . $n])) ? (string) $horsetools_options['chat-nut3' . $n] : '';
+				$nut4_val = (isset($horsetools_options['chat-nut4' . $n]) && is_scalar($horsetools_options['chat-nut4' . $n])) ? (string) $horsetools_options['chat-nut4' . $n] : '';
+				$nut1_val = is_scalar($value) ? (string) $value : '';
+				echo '<div data-id="' . esc_attr($n) . '" class="ui-state-default ht-button-grid">';
+				echo '<select name="horsetools_settings[chat-nut1' . esc_attr($n) . ']">';
 				foreach ($styles as $style) {
-					$selected = ($style == $value) ? 'selected="selected"' : '';
-					echo '<option value="' . $style . '" ' . $selected . '>' . esc_html( $ht_style_label( $style ) ) . '</option>';
+					$selected = ($style === $nut1_val) ? 'selected="selected"' : '';
+					echo '<option value="' . esc_attr($style) . '" ' . $selected . '>' . esc_html( $ht_style_label( $style ) ) . '</option>';
 				}
 				echo '</select>';
 				echo '<div class="ht-button-grid-in">';
-				echo '<input class="ht-input-big" placeholder="'. __('Enter button name', 'horse-tools') .'" type="text" name="horsetools_settings[chat-nut2' . $n . ']" value="' . sanitize_text_field($horsetools_options['chat-nut2' . $n]) . '" />';
-				echo '<input class="ht-input-big" placeholder="'. __('Enter link', 'horse-tools') .'" type="text" name="horsetools_settings[chat-nut3' . $n . ']" value="' . sanitize_text_field($horsetools_options['chat-nut3' . $n]) . '" />';
-				echo '<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut4' . $n . ']" placeholder="'. __('Enter the SVG icon', 'horse-tools') .'">' . esc_textarea($horsetools_options['chat-nut4' . $n]) . '</textarea>';
+				echo '<input class="ht-input-big" placeholder="'. esc_attr__('Enter button name', 'horse-tools') .'" type="text" name="horsetools_settings[chat-nut2' . esc_attr($n) . ']" value="' . esc_attr($nut2_val) . '" />';
+				echo '<input class="ht-input-big" placeholder="'. esc_attr__('Enter link', 'horse-tools') .'" type="text" name="horsetools_settings[chat-nut3' . esc_attr($n) . ']" value="' . esc_attr($nut3_val) . '" />';
+				echo '<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut4' . esc_attr($n) . ']" placeholder="'. esc_attr__('Enter the SVG icon', 'horse-tools') .'">' . esc_textarea($nut4_val) . '</textarea>';
 				echo '</div>';
-				echo '<div class="fr-move"><i class="ti ti-grip-vertical"></i></div><span id="ht-chatx">&#x2715</span>';
+				echo '<div class="fr-move"><i class="ti ti-grip-vertical"></i></div><span class="ht-chatx">&#x2715;</span>';
 				echo '</div>';
 			}
 		}
@@ -187,15 +191,15 @@ global $horsetools_options; ?>
 				'<?php foreach ( $styles as $s ) { echo '<option value="' . esc_attr( $s ) . '">' . esc_html( $s ) . '</option>'; } ?>' +
 				'</select>' +
 				'<div class="ht-button-grid-in">' +
-				'<input class="ht-input-big" placeholder="<?php _e('Enter button name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut2' + count + ']" />' +
-				'<input class="ht-input-big" placeholder="<?php _e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nut3' + count + ']" />' +
-				'<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut4' + count + ']" placeholder="<?php _e('Enter the SVG icon', 'horse-tools'); ?>"></textarea>' +
+				'<input class="ht-input-big" placeholder="<?php echo esc_attr( __('Enter button name', 'horse-tools') ); ?>" type="text" name="horsetools_settings[chat-nut2' + count + ']" />' +
+				'<input class="ht-input-big" placeholder="<?php echo esc_attr( __('Enter link', 'horse-tools') ); ?>" type="text" name="horsetools_settings[chat-nut3' + count + ']" />' +
+				'<textarea style="height:40px;" class="ht-code-textarea" name="horsetools_settings[chat-nut4' + count + ']" placeholder="<?php echo esc_attr( __('Enter the SVG icon', 'horse-tools') ); ?>"></textarea>' +
 				'</div>' +
-				'<div class="fr-move"><i class="ti ti-grip-vertical"></i></div><span id="ht-chatx">&#x2715</span>' +
+				'<div class="fr-move"><i class="ti ti-grip-vertical"></i></div><span class="ht-chatx">&#x2715;</span>' +
 				'</div>');
 			$('#sortable-list').append(newDiv);
 		});
-		$('#sortable-list').on('click', '#ht-chatx', function() {
+		$('#sortable-list').on('click', '.ht-chatx', function() {
 			$(this).parent('.ui-state-default').remove();
 			count--;
 		});
@@ -226,15 +230,15 @@ global $horsetools_options; ?>
 	</script>
 	<h4><?php _e('Default style', 'horse-tools'); ?></h4>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nut-color]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nut-color'])){echo esc_attr($horsetools_options['chat-nut-color']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nut-color]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nut-color']) && is_scalar($horsetools_options['chat-nut-color'])){echo esc_attr((string) $horsetools_options['chat-nut-color']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Select button color', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<?php $styles = array('Icon1', 'Icon2', 'Icon3', 'Icon4', 'Icon5'); ?>
 	<select name="horsetools_settings[chat-nut-ico]"> 
 	<?php foreach($styles as $style) { ?> 
-	<?php if(isset($horsetools_options['chat-nut-ico']) && $horsetools_options['chat-nut-ico'] == $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
-	<option value="<?php echo $style; ?>" <?php echo $selected; ?>><?php echo $style; ?></option> 
+	<?php if(isset($horsetools_options['chat-nut-ico']) && is_scalar($horsetools_options['chat-nut-ico']) && (string) $horsetools_options['chat-nut-ico'] === $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
+	<option value="<?php echo esc_attr($style); ?>" <?php echo $selected; ?>><?php echo esc_html($style); ?></option> 
 	<?php } ?> 
 	</select>
 	<label class="ht-right-text"><?php _e('Select icon', 'horse-tools'); ?></label>
@@ -243,39 +247,39 @@ global $horsetools_options; ?>
 	<h4><?php _e('Customize chat button', 'horse-tools'); ?></h4>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nut-new]" value="1" <?php if ( isset($horsetools_options['chat-nut-new']) && 1 == $horsetools_options['chat-nut-new'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nut-new]" value="1" <?php if ( isset($horsetools_options['chat-nut-new']) && is_scalar($horsetools_options['chat-nut-new']) && 1 == $horsetools_options['chat-nut-new'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Open in a new tab', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-ico-color]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-ico-color'])){echo esc_attr($horsetools_options['chat-ico-color']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-ico-color]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-ico-color']) && is_scalar($horsetools_options['chat-ico-color'])){echo esc_attr((string) $horsetools_options['chat-ico-color']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Select icon color', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<?php $styles = array('Left', 'Right'); ?>
 	<select name="horsetools_settings[chat-nut-mar]"> 
 	<?php foreach($styles as $style) { ?> 
-	<?php if(isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
-	<option value="<?php echo $style; ?>" <?php echo $selected; ?>><?php echo $style; ?></option> 
+	<?php if(isset($horsetools_options['chat-nut-mar']) && is_scalar($horsetools_options['chat-nut-mar']) && (string) $horsetools_options['chat-nut-mar'] === $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
+	<option value="<?php echo esc_attr($style); ?>" <?php echo $selected; ?>><?php echo esc_html($style); ?></option> 
 	<?php } ?> 
 	</select>
 	<label class="ht-right-text"><?php _e('Button position', 'horse-tools'); ?></label>
 	</p>
 	
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[chat-nut-bot]" min="10" max="300" value="<?php if(!empty($horsetools_options['chat-nut-bot'])){echo sanitize_text_field($horsetools_options['chat-nut-bot']);} else { echo sanitize_text_field('10');} ?>" class="htslide" data-index="1">
-	<span><?php _e('Spacing below', 'horse-tools'); ?> <span id="demo1"></span> PX</span>
+	<input type="range" name="horsetools_settings[chat-nut-bot]" min="10" max="300" value="<?php if(!empty($horsetools_options['chat-nut-bot']) && is_scalar($horsetools_options['chat-nut-bot'])){echo esc_attr((string) $horsetools_options['chat-nut-bot']);} else { echo '10';} ?>" class="htslide" data-target="ht-chat-bot-val">
+	<span><?php _e('Spacing below', 'horse-tools'); ?> <span id="ht-chat-bot-val" class="ht-slide-val"></span> PX</span>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[chat-nut-lr]" min="10" max="100" value="<?php if(!empty($horsetools_options['chat-nut-lr'])){echo sanitize_text_field($horsetools_options['chat-nut-lr']);} else { echo sanitize_text_field('10');} ?>" class="htslide" data-index="2">
-	<span><?php _e('Border distance', 'horse-tools'); ?> <span id="demo2"></span> PX</span>
+	<input type="range" name="horsetools_settings[chat-nut-lr]" min="10" max="100" value="<?php if(!empty($horsetools_options['chat-nut-lr']) && is_scalar($horsetools_options['chat-nut-lr'])){echo esc_attr((string) $horsetools_options['chat-nut-lr']);} else { echo '10';} ?>" class="htslide" data-target="ht-chat-lr-val">
+	<span><?php _e('Border distance', 'horse-tools'); ?> <span id="ht-chat-lr-val" class="ht-slide-val"></span> PX</span>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[chat-nut-op]" min="0" max="1" step="0.1" value="<?php if(!empty($horsetools_options['chat-nut-op'])){echo sanitize_text_field($horsetools_options['chat-nut-op']);} else { echo sanitize_text_field('1');} ?>" class="htslide" data-index="3">
+	<input type="range" name="horsetools_settings[chat-nut-op]" min="0" max="1" step="0.1" value="<?php if(!empty($horsetools_options['chat-nut-op']) && is_scalar($horsetools_options['chat-nut-op'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nut-op']) );} else { echo esc_attr( sanitize_text_field('1') );} ?>" class="htslide" data-index="3">
 	<span><?php _e('Transparency level', 'horse-tools'); ?> <span id="demo3"></span></span>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[chat-nut-rus]" min="1" max="50" value="<?php if(!empty($horsetools_options['chat-nut-rus'])){echo sanitize_text_field($horsetools_options['chat-nut-rus']);} else { echo sanitize_text_field('50');} ?>" class="htslide" data-index="4">
+	<input type="range" name="horsetools_settings[chat-nut-rus]" min="1" max="50" value="<?php if(!empty($horsetools_options['chat-nut-rus']) && is_scalar($horsetools_options['chat-nut-rus'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nut-rus']) );} else { echo esc_attr( sanitize_text_field('50') );} ?>" class="htslide" data-index="4">
 	<span><?php _e('Border radius', 'horse-tools'); ?> <span id="demo4"></span> PX</span>
 	</p>
 	
@@ -283,25 +287,25 @@ global $horsetools_options; ?>
   <h3><i class="ti ti-menu-2"></i> <?php _e('Contact bar on mobile', 'horse-tools') ?></h3>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nav1]" value="1" <?php if ( isset($horsetools_options['chat-nav1']) && 1 == $horsetools_options['chat-nav1'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nav1]" value="1" <?php if ( isset($horsetools_options['chat-nav1']) && is_scalar($horsetools_options['chat-nav1']) && 1 == $horsetools_options['chat-nav1'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Enable contact bar', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nav-js]" value="1" <?php if ( isset($horsetools_options['chat-nav-js']) && 1 == $horsetools_options['chat-nav-js'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nav-js]" value="1" <?php if ( isset($horsetools_options['chat-nav-js']) && is_scalar($horsetools_options['chat-nav-js']) && 1 == $horsetools_options['chat-nav-js'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Hide bar when pulled down', 'horse-tools'); ?></label>
 	</p>
 	<p>
 	<label class="nut-switch">
-	<input type="checkbox" name="horsetools_settings[chat-nav-tablet]" value="1" <?php if ( isset($horsetools_options['chat-nav-tablet']) && 1 == $horsetools_options['chat-nav-tablet'] ) echo 'checked="checked"'; ?> />
+	<input type="checkbox" name="horsetools_settings[chat-nav-tablet]" value="1" <?php if ( isset($horsetools_options['chat-nav-tablet']) && is_scalar($horsetools_options['chat-nav-tablet']) && 1 == $horsetools_options['chat-nav-tablet'] ) echo 'checked="checked"'; ?> />
 	<span class="slider"></span></label>
 	<label class="ht-label-right"><?php _e('Show the bar on tablets too (up to 1024px)', 'horse-tools'); ?></label>
 	</p>
 	<h4><?php _e('Display options', 'horse-tools'); ?></h4>
 	<div id="ht-bar-pick" class="htp-grid"></div>
-	<input type="hidden" name="horsetools_settings[chat-nav-skin]" id="chat-nav-skin" value="<?php if(!empty($horsetools_options['chat-nav-skin'])){echo sanitize_text_field($horsetools_options['chat-nav-skin']);} else {echo sanitize_text_field('Default');} ?>" />
+	<input type="hidden" name="horsetools_settings[chat-nav-skin]" id="chat-nav-skin" value="<?php if(!empty($horsetools_options['chat-nav-skin']) && is_scalar($horsetools_options['chat-nav-skin'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav-skin']) );} else {echo esc_attr( sanitize_text_field('Default') );} ?>" />
 	<h4><?php _e('Main button', 'horse-tools'); ?></h4>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Enable the contact bar and configure the content below for use', 'horse-tools'); ?><br>
 	<?php _e('Click an SVG box, then', 'horse-tools'); ?> <button type="button" class="ht-icon-open"><i class="ti ti-mood-smile"></i> <?php _e('Choose a built-in icon', 'horse-tools'); ?></button> <?php _e('— or paste your own SVG.', 'horse-tools'); ?><br>
@@ -311,10 +315,10 @@ global $horsetools_options; ?>
 	</p>
 	<div class="ht-button-grid2">
 		<div class="ht-button-grid-in2">
-			<textarea style="height:60px;" class="ht-code-textarea" name="horsetools_settings[chat-nav01]" placeholder="<?php _e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nav01'])){echo esc_textarea($horsetools_options['chat-nav01']);} ?></textarea>
-			<input class="ht-input-big" placeholder="<?php _e('Enter name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav02]" value="<?php if(!empty($horsetools_options['chat-nav02'])){echo sanitize_text_field($horsetools_options['chat-nav02']);} ?>" />
-			<input class="ht-input-big" placeholder="<?php _e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav03]" value="<?php if(!empty($horsetools_options['chat-nav03'])){echo sanitize_text_field($horsetools_options['chat-nav03']);} ?>" />
-			<input class="ht-input-big" placeholder="<?php _e('#id or .class', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav04]" value="<?php if(!empty($horsetools_options['chat-nav04'])){echo sanitize_text_field($horsetools_options['chat-nav04']);} ?>" />
+			<textarea style="height:60px;" class="ht-code-textarea" name="horsetools_settings[chat-nav01]" placeholder="<?php esc_attr_e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nav01']) && is_scalar($horsetools_options['chat-nav01'])){echo esc_textarea((string) $horsetools_options['chat-nav01']);} ?></textarea>
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav02]" value="<?php if(!empty($horsetools_options['chat-nav02']) && is_scalar($horsetools_options['chat-nav02'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav02']) );} ?>" />
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav03]" value="<?php if(!empty($horsetools_options['chat-nav03']) && is_scalar($horsetools_options['chat-nav03'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav03']) );} ?>" />
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('#id or .class', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav04]" value="<?php if(!empty($horsetools_options['chat-nav04']) && is_scalar($horsetools_options['chat-nav04'])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav04']) );} ?>" />
 		</div>
 	</div>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('"Enter link" left blank if you want to call the chat list', 'horse-tools'); ?></p>
@@ -324,10 +328,10 @@ global $horsetools_options; ?>
 	for ($i = 1; $i <= 4; $i++) { ?>
 		<div class="ui-state-default2 ht-button-grid2">
 		 <div class="ht-button-grid-in2">
-			<textarea style="height:60px;" class="ht-code-textarea" name="horsetools_settings[chat-nav1<?php echo $i ?>]" placeholder="<?php _e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nav1'. $i])){echo esc_textarea($horsetools_options['chat-nav1'. $i]);} ?></textarea>
-			<input class="ht-input-big" placeholder="<?php _e('Enter name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav2<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav2'. $i])){echo sanitize_text_field($horsetools_options['chat-nav2'. $i]);} ?>" />
-			<input class="ht-input-big" placeholder="<?php _e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav3<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav3'. $i])){echo sanitize_text_field($horsetools_options['chat-nav3'. $i]);} ?>" />
-			<input class="ht-input-big" placeholder="<?php _e('#id or .class', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav4<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav4'. $i])){echo sanitize_text_field($horsetools_options['chat-nav4'. $i]);} ?>" />
+			<textarea style="height:60px;" class="ht-code-textarea" name="horsetools_settings[chat-nav1<?php echo $i ?>]" placeholder="<?php esc_attr_e('Enter the SVG icon', 'horse-tools'); ?>"><?php if(!empty($horsetools_options['chat-nav1'. $i]) && is_scalar($horsetools_options['chat-nav1'. $i])){echo esc_textarea((string) $horsetools_options['chat-nav1'. $i]);} ?></textarea>
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter name', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav2<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav2'. $i]) && is_scalar($horsetools_options['chat-nav2'. $i])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav2'. $i]) );} ?>" />
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter link', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav3<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav3'. $i]) && is_scalar($horsetools_options['chat-nav3'. $i])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav3'. $i]) );} ?>" />
+			<input class="ht-input-big" placeholder="<?php esc_attr_e('#id or .class', 'horse-tools'); ?>" type="text" name="horsetools_settings[chat-nav4<?php echo $i ?>]" value="<?php if(!empty($horsetools_options['chat-nav4'. $i]) && is_scalar($horsetools_options['chat-nav4'. $i])){echo esc_attr( sanitize_text_field((string) $horsetools_options['chat-nav4'. $i]) );} ?>" />
 		 </div>
 		 <div class="fr-move"><i class="ti ti-grip-vertical"></i></div>
 		</div>
@@ -366,8 +370,8 @@ global $horsetools_options; ?>
 	</select>
 	<div id="horsetools-toc-tags">
 		<?php 
-		if (!empty($horsetools_options['chat-nav-hi'])) {
-			$selected_pages = explode("\n", $horsetools_options['chat-nav-hi'] ?? '');
+		if (!empty($horsetools_options['chat-nav-hi']) && is_scalar($horsetools_options['chat-nav-hi'])) {
+			$selected_pages = explode("\n", (string) $horsetools_options['chat-nav-hi']);
 			foreach ($selected_pages as $page_slug) {
 				if (!empty($page_slug)) {
 					echo '<span class="horsetools-toc-tag">' . esc_html($page_slug) . ' <span class="remove-tag" data-slug="' . esc_attr($page_slug) . '">&times;</span></span>';
@@ -376,7 +380,7 @@ global $horsetools_options; ?>
 		} 
 		?>
 	</div>
-	<textarea id="horsetools-hi-textarea" name="horsetools_settings[chat-nav-hi]" style="display:none;"><?php if(!empty($horsetools_options['chat-nav-hi'])){echo esc_textarea($horsetools_options['chat-nav-hi']);} ?></textarea>
+	<textarea id="horsetools-hi-textarea" name="horsetools_settings[chat-nav-hi]" style="display:none;"><?php if(!empty($horsetools_options['chat-nav-hi']) && is_scalar($horsetools_options['chat-nav-hi'])){echo esc_textarea((string) $horsetools_options['chat-nav-hi']);} ?></textarea>
 	<script>
 	jQuery(document).ready(function($) {
 		function updateNoPageMessage() {
@@ -389,7 +393,9 @@ global $horsetools_options; ?>
 		$('#horsetools-toc-page-select').change(function() {
 			var selectedPage = $(this).val();
 			if (selectedPage && !isPageAlreadyAdded(selectedPage)) {
-				var newTag = $('<span class="horsetools-toc-tag">' + selectedPage + ' <span class="remove-tag" data-slug="' + selectedPage + '">&times;</span></span>');
+				var newTag = $('<span class="horsetools-toc-tag"></span>').text(selectedPage + ' ');
+				var rmBtn = $('<span class="remove-tag">&times;</span>').attr('data-slug', selectedPage);
+				newTag.append(rmBtn);
 				$('#horsetools-toc-tags').append(newTag);
 				updateTextarea();
 				updateNoPageMessage();
@@ -422,27 +428,27 @@ global $horsetools_options; ?>
 	});
 	</script>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c1]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c1'])){echo esc_attr($horsetools_options['chat-nav-c1']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c1]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c1']) && is_scalar($horsetools_options['chat-nav-c1'])){echo esc_attr((string) $horsetools_options['chat-nav-c1']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Outstanding color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c3]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c3'])){echo esc_attr($horsetools_options['chat-nav-c3']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c3]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c3']) && is_scalar($horsetools_options['chat-nav-c3'])){echo esc_attr((string) $horsetools_options['chat-nav-c3']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Main icon color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c31]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c31'])){echo esc_attr($horsetools_options['chat-nav-c31']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c31]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c31']) && is_scalar($horsetools_options['chat-nav-c31'])){echo esc_attr((string) $horsetools_options['chat-nav-c31']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Main icon text color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c4]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c4'])){echo esc_attr($horsetools_options['chat-nav-c4']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c4]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c4']) && is_scalar($horsetools_options['chat-nav-c4'])){echo esc_attr((string) $horsetools_options['chat-nav-c4']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Bar background color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c5]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c5'])){echo esc_attr($horsetools_options['chat-nav-c5']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c5]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c5']) && is_scalar($horsetools_options['chat-nav-c5'])){echo esc_attr((string) $horsetools_options['chat-nav-c5']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Chat background color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[chat-nav-c6]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c6'])){echo esc_attr($horsetools_options['chat-nav-c6']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[chat-nav-c6]" type="text" data-coloris value="<?php if(!empty($horsetools_options['chat-nav-c6']) && is_scalar($horsetools_options['chat-nav-c6'])){echo esc_attr((string) $horsetools_options['chat-nav-c6']);} ?>"/>
 	<label class="ht-right-text"><?php _e('Chat text color', 'horse-tools'); ?></label>
 	</p>
   <h3><i class="ti ti-layout-bottombar-expand"></i> <?php _e('Services panel (slide-up from the bottom bar)', 'horse-tools') ?></h3>
@@ -547,7 +553,7 @@ global $horsetools_options; ?>
 			nobadge: <?php echo wp_json_encode( __( 'No badge colour', 'horse-tools' ) ); ?>,
 			pick: <?php echo wp_json_encode( __( 'Choose icon', 'horse-tools' ) ); ?>
 		};
-		function esc(s){ return String(s==null?'':s).replace(/"/g,'&quot;'); }
+		function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 		function rowHtml(it){
 			it=it||{};
 			var opts='<option value="">'+esc(I18N.nobadge)+'</option>';

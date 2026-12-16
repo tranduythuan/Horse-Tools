@@ -11,13 +11,13 @@ function horsetools_redirects_options_page() {
 	  <div class="ht-box">
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-compass"></i> <?php _e('Redirects (301)', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-ban"></i> <?php _e('Broken links (404)', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-bug"></i> <?php _e('Maintenance (503)', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-compass"></i> <?php esc_html_e('Redirects (301)', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-ban"></i> <?php esc_html_e('Broken links (404)', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-bug"></i> <?php esc_html_e('Maintenance (503)', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -39,9 +39,9 @@ function horsetools_redirects_options_page() {
 					'tab'     => '301',
 					'section' => 'Redirect 301 whole page',
 				) ); ?>
-				<input class="ht-input-big" placeholder="<?php _e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[redi12]" value="<?php if(!empty($horsetools_redirects_options['redi12'])){echo sanitize_text_field($horsetools_redirects_options['redi12']);} ?>" />
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('This function will redirect all of your website pages to the destination page of your choice', 'horse-tools'); ?></p>
-			  <h3><i class="ti ti-compass"></i> <?php _e('Redirect 301 to a custom page', 'horse-tools') ?></h3>
+				<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[redi12]" value="<?php if(!empty($horsetools_redirects_options['redi12']) && is_scalar($horsetools_redirects_options['redi12'])){echo esc_attr($horsetools_redirects_options['redi12']);} ?>" />
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e('This function will redirect all of your website pages to the destination page of your choice', 'horse-tools'); ?></p>
+			  <h3><i class="ti ti-compass"></i> <?php esc_html_e('Redirect 301 to a custom page', 'horse-tools'); ?></h3>
 				<?php horsetools_toggle( 'redi1', __( 'Enable 301 redirection', 'horse-tools' ), array(
 					'module'      => 'redirect',
 					'tab'         => '301',
@@ -51,25 +51,27 @@ function horsetools_redirects_options_page() {
 
 				<div id="sortable-list">
 				<div data-id="1" class="ui-state-default ht-button-grid">
-				<input class="ht-input-big" placeholder="<?php _e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan11]" value="<?php if(!empty($horsetools_redirects_options['rechan11'])){echo sanitize_text_field($horsetools_redirects_options['rechan11']);} ?>" />
-				<input class="ht-input-big" placeholder="<?php _e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan21]" value="<?php if(!empty($horsetools_redirects_options['rechan21'])){echo sanitize_text_field($horsetools_redirects_options['rechan21']);} ?>" />
+				<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan11]" value="<?php if(!empty($horsetools_redirects_options['rechan11']) && is_scalar($horsetools_redirects_options['rechan11'])){echo esc_attr($horsetools_redirects_options['rechan11']);} ?>" />
+				<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan21]" value="<?php if(!empty($horsetools_redirects_options['rechan21']) && is_scalar($horsetools_redirects_options['rechan21'])){echo esc_attr($horsetools_redirects_options['rechan21']);} ?>" />
 				</div>
 				<?php
 				if (is_array($horsetools_redirects_options) || is_object($horsetools_redirects_options)) {
 					foreach ($horsetools_redirects_options as $key => $value) {
-						if (preg_match('/^rechan1(\d+)$/', $key, $matches) && $matches[1] != 1) {
-							$n = $matches[1];
+						if (preg_match('/^rechan1(\d+)$/', (string) $key, $matches) && $matches[1] != 1) {
+							$n = (int) $matches[1];
+							$src = (isset($horsetools_redirects_options['rechan1' . $n]) && is_scalar($horsetools_redirects_options['rechan1' . $n])) ? $horsetools_redirects_options['rechan1' . $n] : '';
+							$dst = (isset($horsetools_redirects_options['rechan2' . $n]) && is_scalar($horsetools_redirects_options['rechan2' . $n])) ? $horsetools_redirects_options['rechan2' . $n] : '';
 							echo '<div data-id="' . $n . '" class="ui-state-default ht-button-grid">';
-							echo '<input class="ht-input-big" placeholder="'. __('Enter the link', 'horse-tools') .'" type="text" name="horsetools_redirects_settings[rechan1' . $n . ']" value="' . sanitize_text_field($horsetools_redirects_options['rechan1' . $n]) . '" />';
-							echo '<input class="ht-input-big" placeholder="'. __('Enter the link', 'horse-tools') .'" type="text" name="horsetools_redirects_settings[rechan2' . $n . ']" value="' . sanitize_text_field($horsetools_redirects_options['rechan2' . $n]) . '" />';
-							echo '<span id="ht-chatx">&#x2715</span>';
+							echo '<input class="ht-input-big" placeholder="'. esc_attr__('Enter the link', 'horse-tools') .'" type="text" name="horsetools_redirects_settings[rechan1' . $n . ']" value="' . esc_attr($src) . '" />';
+							echo '<input class="ht-input-big" placeholder="'. esc_attr__('Enter the link', 'horse-tools') .'" type="text" name="horsetools_redirects_settings[rechan2' . $n . ']" value="' . esc_attr($dst) . '" />';
+							echo '<button type="button" class="ht-chatx" aria-label="' . esc_attr__('Remove', 'horse-tools') . '" style="display:flex;align-items:center;justify-content:center;position:absolute;right:-5px;top:-5px;background:#ff4444;width:20px;height:20px;color:#fff;border-radius:100%;cursor:pointer;border:0;padding:0;line-height:1;">&#x2715;</button>';
 							echo '</div>';
 						}
 					}
 				}
 				?>
 				</div>
-				<span id="ht-chatmore"><i class="ti ti-plus"></i> <?php _e('Add link', 'horse-tools'); ?></span>
+				<button type="button" id="ht-chatmore" style="border:0;font:inherit;color:inherit;"><i class="ti ti-plus" aria-hidden="true"></i> <?php esc_html_e('Add link', 'horse-tools'); ?></button>
 			</div>
 			<div class="ht-card">
 			  <h3><i class="ti ti-wand"></i> <?php _e('Automatic redirects', 'horse-tools') ?></h3>
@@ -90,10 +92,17 @@ function horsetools_redirects_options_page() {
 						<th><?php _e( 'Actions', 'horse-tools' ); ?></th>
 					</tr></thead>
 					<tbody>
-					<?php foreach ( $autoslug as $key => $e ) : ?>
+					<?php
+					foreach ( $autoslug as $key => $e ) :
+						if ( ! is_array( $e ) ) {
+							continue;
+						}
+						$from = ( isset( $e['from'] ) && is_scalar( $e['from'] ) ) ? (string) $e['from'] : '';
+						$to   = ( isset( $e['to'] ) && is_scalar( $e['to'] ) ) ? (string) $e['to'] : '';
+						?>
 						<tr data-key="<?php echo esc_attr( $key ); ?>">
-							<td class="ht-404-url"><?php echo esc_html( $e['from'] ); ?></td>
-							<td class="ht-404-url"><?php echo esc_html( $e['to'] ); ?></td>
+							<td class="ht-404-url"><?php echo esc_html( $from ); ?></td>
+							<td class="ht-404-url"><?php echo esc_html( $to ); ?></td>
 							<td class="ht-404-actions"><a href="javascript:void(0)" class="ht-autoslug-delete">&times;</a></td>
 						</tr>
 					<?php endforeach; ?>
@@ -127,7 +136,7 @@ function horsetools_redirects_options_page() {
 				</select>
 				<div id="horsetools-toc-tags">
 					<?php 
-					if (!empty($horsetools_redirects_options['redi21'])) {
+					if (!empty($horsetools_redirects_options['redi21']) && is_scalar($horsetools_redirects_options['redi21'])) {
 						$page_slug = $horsetools_redirects_options['redi21'];
 						if (!empty($page_slug)) {
 							echo '<span class="horsetools-toc-tag">' . esc_html($page_slug) . ' <span class="remove-tag" data-slug="' . esc_attr($page_slug) . '">&times;</span></span>';
@@ -135,7 +144,7 @@ function horsetools_redirects_options_page() {
 					} 
 					?>
 				</div>
-				<input id="horsetools-hi-input" class="ht-input-big" type="text" style="display:none;" name="horsetools_redirects_settings[redi21]" value="<?php if(!empty($horsetools_redirects_options['redi21'])){echo sanitize_text_field($horsetools_redirects_options['redi21']);} ?>" />
+				<input id="horsetools-hi-input" class="ht-input-big" type="text" style="display:none;" name="horsetools_redirects_settings[redi21]" value="<?php if(!empty($horsetools_redirects_options['redi21']) && is_scalar($horsetools_redirects_options['redi21'])){echo esc_attr( sanitize_text_field($horsetools_redirects_options['redi21']) );} ?>" />
 				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Redirect the 404 page to the homepage or a custom page of your choice, leave the field blank if you want to redirect to the homepage', 'horse-tools'); ?></p>
 			</div>
 			<div class="ht-card">
@@ -191,10 +200,10 @@ function horsetools_redirects_options_page() {
 					'description' => __( 'All links on your website will redirect to the maintenance page, and only logged-in admin accounts can view the content', 'horse-tools' ),
 				) ); ?>
 				<p>
-				<input class="ht-input-big" placeholder="<?php _e('Enter title', 'horse-tools') ?>" name="horsetools_redirects_settings[redi31]" type="text" value="<?php if(!empty($horsetools_redirects_options['redi31'])){echo sanitize_text_field($horsetools_redirects_options['redi31']);} ?>"/>
+				<input class="ht-input-big" placeholder="<?php esc_attr_e('Enter title', 'horse-tools') ?>" name="horsetools_redirects_settings[redi31]" type="text" value="<?php if(!empty($horsetools_redirects_options['redi31']) && is_scalar($horsetools_redirects_options['redi31'])){echo esc_attr( sanitize_text_field($horsetools_redirects_options['redi31']) );} ?>"/>
 				</p>
 				<p>
-				<textarea style="height:150px;" class="ht-code-textarea" name="horsetools_redirects_settings[redi32]" placeholder="<?php _e('Enter content here', 'horse-tools'); ?>"><?php if(!empty($horsetools_redirects_options['redi32'])){echo esc_textarea($horsetools_redirects_options['redi32']);} ?></textarea>
+				<textarea style="height:150px;" class="ht-code-textarea" name="horsetools_redirects_settings[redi32]" placeholder="<?php esc_attr_e('Enter content here', 'horse-tools'); ?>"><?php if(!empty($horsetools_redirects_options['redi32']) && is_scalar($horsetools_redirects_options['redi32'])){echo esc_textarea($horsetools_redirects_options['redi32']);} ?></textarea>
 				</p>
 			</div>
 			</div>
@@ -211,25 +220,33 @@ function horsetools_redirects_options_page() {
 	</div>
 	<script>
         jQuery(document).ready(function($) {
+			var linkPlaceholder = <?php echo wp_json_encode( __( 'Enter the link', 'horse-tools' ) ); ?>;
+			var removeLabel = <?php echo wp_json_encode( __( 'Remove', 'horse-tools' ) ); ?>;
+			var noPagesText = <?php echo wp_json_encode( __( 'No pages selected', 'horse-tools' ) ); ?>;
+			var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 			// them link
-			var count = 0;
 			$('#ht-chatmore').click(function() {
-				var count = $('#sortable-list .ui-state-default:last').data('id') + 1;
-				var newDiv = $('<div data-id="' + count + '" class="ui-state-default ht-button-grid">' +
-					'<input class="ht-input-big" placeholder="<?php _e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan1' + count + ']" />' +
-					'<input class="ht-input-big" placeholder="<?php _e('Enter the link', 'horse-tools'); ?>" type="text" name="horsetools_redirects_settings[rechan2' + count + ']" />' +
-					'<span id="ht-chatx">&#x2715</span>' +
-					'</div>');
-				$('#sortable-list').append(newDiv);
+				var maxId = 0;
+				$('#sortable-list .ui-state-default').each(function() {
+					var id = parseInt($(this).attr('data-id'), 10) || 0;
+					if (id > maxId) { maxId = id; }
+				});
+				var count = maxId + 1;
+				var $newDiv = $('<div>', { 'data-id': count, 'class': 'ui-state-default ht-button-grid' });
+				$newDiv.append($('<input>', { 'class': 'ht-input-big', 'placeholder': linkPlaceholder, 'type': 'text', 'name': 'horsetools_redirects_settings[rechan1' + count + ']' }));
+				$newDiv.append($('<input>', { 'class': 'ht-input-big', 'placeholder': linkPlaceholder, 'type': 'text', 'name': 'horsetools_redirects_settings[rechan2' + count + ']' }));
+				$newDiv.append($('<button>', { 'type': 'button', 'class': 'ht-chatx', 'aria-label': removeLabel, 'style': 'display:flex;align-items:center;justify-content:center;position:absolute;right:-5px;top:-5px;background:#ff4444;width:20px;height:20px;color:#fff;border-radius:100%;cursor:pointer;border:0;padding:0;line-height:1;' }).text('\u2715'));
+				$('#sortable-list').append($newDiv);
 			});
-			$('#sortable-list').on('click', '#ht-chatx', function() {
+			$('#sortable-list').on('click', '.ht-chatx', function() {
 				$(this).parent('.ui-state-default').remove();
-				count--;
 			});
 			// chon trang can chuyen
 			function updateNoPageMessage() {
 				if ($('#horsetools-toc-tags .horsetools-toc-tag').length === 0) {
-					$('#horsetools-toc-tags').append('<span class="htno-page"><?php _e("No pages selected", "horse-tools"); ?></span>');
+					if ($('#horsetools-toc-tags .htno-page').length === 0) {
+						$('#horsetools-toc-tags').append($('<span>', { 'class': 'htno-page' }).text(noPagesText));
+					}
 				} else {
 					$('#horsetools-toc-tags .htno-page').remove();
 				}
@@ -237,14 +254,15 @@ function horsetools_redirects_options_page() {
 			$('#horsetools-toc-page-select').change(function() {
 				var selectedPage = $(this).val();
 				if (selectedPage) {
-					var formattedPage = selectedPage; // Prepend slash
-					$('#horsetools-toc-tags').html('<span class="horsetools-toc-tag">' + formattedPage + ' <span class="remove-tag" data-slug="' + formattedPage + '">&times;</span></span>');
-					$('#horsetools-hi-input').val(formattedPage); // Set the input value with slash
+					var $tag = $('<span>', { 'class': 'horsetools-toc-tag' }).text(selectedPage + ' ');
+					$tag.append($('<span>', { 'class': 'remove-tag', 'data-slug': selectedPage }).text('\u00d7'));
+					$('#horsetools-toc-tags').empty().append($tag);
+					$('#horsetools-hi-input').val(selectedPage); // Set the input value with slash
 					updateNoPageMessage();
 				}
 				$(this).val('');
 			});
-			$(document).on('click', '.remove-tag', function() {
+			$('#horsetools-toc-tags').on('click', '.remove-tag', function() {
 				$(this).parent('.horsetools-toc-tag').remove();
 				$('#horsetools-hi-input').val('');
 				updateNoPageMessage();
@@ -255,12 +273,12 @@ function horsetools_redirects_options_page() {
 			var log404Nonce = $('.ht-404-table').data('nonce');
 
 			function log404Action(id, act, done) {
-				$.post('<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>', {
+				$.post(ajaxUrl, {
 					action: 'horsetools_404_log_action',
 					security: log404Nonce,
 					id: id,
 					'do': act
-				}).done(function () { if (done) { done(); } });
+				}).done(function (res) { if (res && res.success && done) { done(); } });
 			}
 
 			// Turn a logged 404 into a new 301 rule: add a row on the 301 tab with
@@ -268,19 +286,23 @@ function horsetools_redirects_options_page() {
 			$(document).on('click', '.ht-404-redirect', function () {
 				var $row = $(this).closest('tr');
 				var url = $row.data('url');
-				var n = ($('#sortable-list .ui-state-default:last').data('id') || 0) + 1;
-				var html = '<div data-id="' + n + '" class="ui-state-default ht-button-grid">' +
-					'<input class="ht-input-big" type="text" name="horsetools_redirects_settings[rechan1' + n + ']" />' +
-					'<input class="ht-input-big" type="text" name="horsetools_redirects_settings[rechan2' + n + ']" />' +
-					'<span id="ht-chatx">&#x2715</span></div>';
-				var $new = $(html);
+				var maxId = 0;
+				$('#sortable-list .ui-state-default').each(function() {
+					var id = parseInt($(this).attr('data-id'), 10) || 0;
+					if (id > maxId) { maxId = id; }
+				});
+				var n = maxId + 1;
+				var $new = $('<div>', { 'data-id': n, 'class': 'ui-state-default ht-button-grid' });
+				var $in1 = $('<input>', { 'class': 'ht-input-big', 'type': 'text', 'name': 'horsetools_redirects_settings[rechan1' + n + ']' }).val(url);
+				var $in2 = $('<input>', { 'class': 'ht-input-big', 'type': 'text', 'name': 'horsetools_redirects_settings[rechan2' + n + ']' });
+				var $rm = $('<button>', { 'type': 'button', 'class': 'ht-chatx', 'aria-label': removeLabel, 'style': 'display:flex;align-items:center;justify-content:center;position:absolute;right:-5px;top:-5px;background:#ff4444;width:20px;height:20px;color:#fff;border-radius:100%;cursor:pointer;border:0;padding:0;line-height:1;' }).text('\u2715');
+				$new.append($in1, $in2, $rm);
 				$('#sortable-list').append($new);
-				$new.find('input').eq(0).val(url);
 				// Make sure the 301 feature toggle is on, or the rule would not fire.
 				$('#ht-redirect-redi1').prop('checked', true).trigger('change');
 				var tabBtn = document.querySelector('[onclick*="tab1"]');
 				if (tabBtn) { tabBtn.click(); }
-				$new.find('input').eq(1).trigger('focus');
+				$in2.trigger('focus');
 				log404Action($row.data('id'), 'redirected', function () { $row.remove(); });
 			});
 
@@ -299,9 +321,9 @@ function horsetools_redirects_options_page() {
 			// ---- Automatic (slug-change) redirects --------------------------
 			var autoslugNonce = $('[data-autoslug-nonce]').data('autoslug-nonce');
 			function autoslugAction(data, done) {
-				$.post('<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>',
+				$.post(ajaxUrl,
 					$.extend({ action: 'horsetools_autoslug_action', security: autoslugNonce }, data)
-				).done(function () { if (done) { done(); } });
+				).done(function (res) { if (res && res.success && done) { done(); } });
 			}
 			$(document).on('click', '.ht-autoslug-delete', function () {
 				var $row = $(this).closest('tr');

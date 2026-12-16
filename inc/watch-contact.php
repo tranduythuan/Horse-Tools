@@ -377,9 +377,11 @@ function horsetools_contact_confirm() {
 add_action( 'wp_ajax_horsetools_contact_confirm', 'horsetools_contact_confirm_ajax' );
 function horsetools_contact_confirm_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'message' => __( 'Forbidden', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_contact', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_contact', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 	horsetools_contact_confirm();
 	// One button agrees to whatever is on the screen, and what is on the screen
 	// may be either side. Confirming both is right in each case: the settings set
@@ -387,6 +389,14 @@ function horsetools_contact_confirm_ajax() {
 	horsetools_contact_content_confirm();
 	wp_send_json_success();
 }
+
+function horsetools_contact_invalidate_cache() {
+	delete_transient( 'horsetools_contact_now' );
+}
+add_action( 'update_option_horsetools_settings', 'horsetools_contact_invalidate_cache' );
+add_action( 'add_option_horsetools_settings', 'horsetools_contact_invalidate_cache' );
+add_action( 'update_option_horsetools_services', 'horsetools_contact_invalidate_cache' );
+add_action( 'add_option_horsetools_services', 'horsetools_contact_invalidate_cache' );
 
 /**
  * Say something when the site's own contact details are not what was confirmed.
@@ -459,7 +469,7 @@ function horsetools_contact_notice() {
 
 	$nonce  = wp_create_nonce( 'horsetools_contact' );
 	$button = '<button type="button" class="button button-primary" id="ht-contact-confirm" data-nonce="' . esc_attr( $nonce ) . '">'
-		. esc_html__( 'These are correct — remember them', 'horse-tools' ) . '</button>';
+		. esc_html__( 'These are correct — remember them', 'horse-tools' ) . '</button> <span id="ht-contact-confirm-msg" style="margin-left:8px;color:#c0392b;"></span>';
 
 	// One exit, deliberately. There used to be a `return` in the branch below and
 	// the script that binds the button sat after it, so in exactly the state a
@@ -511,16 +521,26 @@ function horsetools_contact_notice() {
 	(function(){
 		if (window.htContactBound) { return; }
 		window.htContactBound = true;
+		var errFallback = <?php $msg_fb = __( 'Could not save confirmation.', 'horse-tools' ); echo function_exists( 'wp_json_encode' ) ? wp_json_encode( $msg_fb ) : json_encode( $msg_fb ); ?>;
 		document.addEventListener('click', function (e) {
 			var b = e.target && e.target.closest ? e.target.closest('#ht-contact-confirm') : null;
 			if (!b || b.disabled) { return; }
+			var msg = document.getElementById('ht-contact-confirm-msg');
+			if (msg) { msg.textContent = ''; }
 			b.disabled = true;
 			fetch(ajaxurl, {method:'POST', credentials:'same-origin',
 				headers:{'Content-Type':'application/x-www-form-urlencoded'},
 				body:'action=horsetools_contact_confirm&nonce=' + encodeURIComponent(b.dataset.nonce)})
-			.then(function (r) { return r.json(); })
-			.then(function () { location.reload(); })
-			.catch(function () { b.disabled = false; });
+			.then(function (r) { return r.text().then(function (t) { try { return {ok: r.ok, json: JSON.parse(t)}; } catch (err) { return {ok: false, json: null}; } }); })
+			.then(function (p) {
+				if (p.ok && p.json && p.json.success) { location.reload(); return; }
+				b.disabled = false;
+				if (msg) { msg.textContent = (p.json && p.json.data && p.json.data.message) ? p.json.data.message : errFallback; }
+			})
+			.catch(function () {
+				b.disabled = false;
+				if (msg) { msg.textContent = errFallback; }
+			});
 		});
 	})();
 	</script>
@@ -563,25 +583,33 @@ function horsetools_contact_collector( $c ) {
 function horsetools_contact_collect( array $rows ) {
 	$found = get_option( HORSETOOLS_CONTACT_CONTENT, array() );
 	$found = is_array( $found ) ? $found : array();
+	$dirty = false;
 
 	foreach ( $rows as $row ) {
-		$text = $row->post_title . "\n" . $row->post_excerpt . "\n" . $row->post_content;
+		$text = (string) $row->post_title . "\n" . (string) $row->post_excerpt . "\n" . (string) $row->post_content;
 		foreach ( horsetools_contact_extract( $text ) as $id => $hit ) {
 			if ( ! isset( $found[ $id ] ) ) {
 				if ( count( $found ) >= 200 ) {
 					continue; // a set this size is not a contact list; stop growing.
 				}
-				$hit['posts'] = array();
-				$hit['count'] = 0;
-				$found[ $id ] = $hit;
+				$found[ $id ] = array(
+					'type'  => $hit['type'],
+					'value' => $hit['value'],
+					'raw'   => $hit['raw'],
+					'count' => 0,
+					'posts' => array(),
+				);
 			}
 			$found[ $id ]['count'] += $hit['count'];
 			if ( count( $found[ $id ]['posts'] ) < 8 && ! in_array( (int) $row->ID, $found[ $id ]['posts'], true ) ) {
 				$found[ $id ]['posts'][] = (int) $row->ID;
 			}
+			$dirty = true;
 		}
 	}
-	update_option( HORSETOOLS_CONTACT_CONTENT, $found, false );
+	if ( $dirty ) {
+		update_option( HORSETOOLS_CONTACT_CONTENT, $found, false );
+	}
 }
 
 /** Start again. Counts accumulate, so a replay over a set left standing doubles them. */

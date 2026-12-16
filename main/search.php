@@ -15,7 +15,7 @@ function horsetools_search_options_page() {
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-search"></i> <?php _e('HORSE SEARCH', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-search"></i> <?php _e('HORSE SEARCH', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -38,14 +38,14 @@ function horsetools_search_options_page() {
 				) ); ?>
 				<div class="tb-doi" id="tb-doi-sogiay" style="display:none"><div class="ht-sload"></div> <?php _e('Automatic initialization after <span id="sogiay" style="padding: 5px;">3</span>s', 'horse-tools'); ?></div>
 				<p>
-				<input class="ht-input-small" name="horsetools_search_settings[main-search-c1]" type="number" placeholder="10" value="<?php if(!empty($horsetools_search_options['main-search-c1'])){echo sanitize_text_field($horsetools_search_options['main-search-c1']);} ?>"/>
+				<input class="ht-input-small" name="horsetools_search_settings[main-search-c1]" type="number" placeholder="10" value="<?php if(!empty($horsetools_search_options['main-search-c1']) && is_scalar($horsetools_search_options['main-search-c1'])){echo esc_attr( sanitize_text_field((string) $horsetools_search_options['main-search-c1']) );} ?>"/>
 				<label class="ht-label-right"><?php _e('Number of items displayed', 'horse-tools'); ?></label>
 				</p>
 				
 				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Enter the number of posts or products to be displayed when searching', 'horse-tools'); ?></p>
 				
 				<p style="display:flex;align-items:center;">
-				<input class="ht-input-color" name="horsetools_search_settings[main-search-c2]" type="text" data-coloris value="<?php if(!empty($horsetools_search_options['main-search-c2'])){echo sanitize_text_field($horsetools_search_options['main-search-c2']);} ?>"/>
+				<input class="ht-input-color" name="horsetools_search_settings[main-search-c2]" type="text" data-coloris value="<?php if(!empty($horsetools_search_options['main-search-c2']) && is_scalar($horsetools_search_options['main-search-c2'])){echo esc_attr( sanitize_text_field((string) $horsetools_search_options['main-search-c2']) );} ?>"/>
 				<label class="ht-right-text"><?php _e('Main color', 'horse-tools'); ?></label>
 				</p>
 				
@@ -53,8 +53,8 @@ function horsetools_search_options_page() {
 				<?php $styles = array('Light', 'Dark'); ?>
 				<select name="horsetools_search_settings[main-search-s1]"> 
 				<?php foreach($styles as $style) { ?> 
-				<?php if(isset($horsetools_search_options['main-search-s1']) && $horsetools_search_options['main-search-s1'] == $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
-				<option value="<?php echo $style; ?>" <?php echo $selected; ?>><?php echo $style; ?></option> 
+				<?php if(isset($horsetools_search_options['main-search-s1']) && is_scalar($horsetools_search_options['main-search-s1']) && (string) $horsetools_search_options['main-search-s1'] === $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
+				<option value="<?php echo esc_attr($style); ?>" <?php echo $selected; ?>><?php echo esc_html($style); ?></option> 
 				<?php } ?> 
 				</select>
 				<label class="ht-right-text"><?php _e('Light / Dark', 'horse-tools'); ?></label>
@@ -72,7 +72,7 @@ function horsetools_search_options_page() {
 				<p><input class='ht-input-big ht-view-in' type='text' value='[horsesearch]'/></p>
 
 				<p style="display:flex;align-items:center;">
-				<input class="ht-input-color" name="horsetools_search_settings[main-search-code2]" type="text" data-coloris value="<?php if(!empty($horsetools_search_options['main-search-code2'])){echo sanitize_text_field($horsetools_search_options['main-search-code2']);} ?>"/>
+				<input class="ht-input-color" name="horsetools_search_settings[main-search-code2]" type="text" data-coloris value="<?php if(!empty($horsetools_search_options['main-search-code2']) && is_scalar($horsetools_search_options['main-search-code2'])){echo esc_attr( sanitize_text_field((string) $horsetools_search_options['main-search-code2']) );} ?>"/>
 				<label class="ht-right-text"><?php _e('Icon color', 'horse-tools'); ?></label>
 				</p>
 				
@@ -84,16 +84,18 @@ function horsetools_search_options_page() {
 				'public'   => true,
 				);
 				$post_types = get_post_types($args, 'objects'); 
+				$selected_search_posttypes = ( isset( $horsetools_search_options['main-search-posttype'] ) && is_array( $horsetools_search_options['main-search-posttype'] ) ) ? $horsetools_search_options['main-search-posttype'] : array();
 				foreach ($post_types as $post_type_object) {
 					if ($post_type_object->name == 'attachment') {
 						continue;
 					}
 					?>
+					<p>
 					<label class="nut-switch">
-						<input type="checkbox" name="horsetools_search_settings[main-search-posttype][]" value="<?php echo $post_type_object->name; ?>" <?php if (isset($horsetools_search_options['main-search-posttype']) && in_array($post_type_object->name, $horsetools_search_options['main-search-posttype'])) echo 'checked="checked"'; ?> />
+						<input type="checkbox" name="horsetools_search_settings[main-search-posttype][]" value="<?php echo esc_attr($post_type_object->name); ?>" <?php if (in_array($post_type_object->name, $selected_search_posttypes, true)) echo 'checked="checked"'; ?> />
 						<span class="slider"></span>
 					</label>
-					<label class="ht-label-right"><?php echo $post_type_object->labels->name; ?></label>
+					<label class="ht-label-right"><?php echo esc_html( isset( $post_type_object->labels->name ) ? $post_type_object->labels->name : ( isset( $post_type_object->name ) ? $post_type_object->name : '' ) ); ?></label>
 					</p>
 					<?php
 				}
@@ -147,56 +149,76 @@ function horsetools_search_options_page() {
 						});
 				});
 				jQuery(document).ready(function($){
-					jQuery(document).ready(function($){
+					var htDoneTpl = <?php echo wp_json_encode( __( 'Number of data completed: %s', 'horse-tools' ) ); ?>;
+					var htWaitTpl = <?php echo wp_json_encode( __( 'Please wait: %s', 'horse-tools' ) ); ?>;
+					var htErrMsg  = <?php echo wp_json_encode( __( 'Something went wrong.', 'horse-tools' ) ); ?>;
+					var htDelMsg  = <?php echo wp_json_encode( __( 'Deletion successful', 'horse-tools' ) ); ?>;
 					$('#save-json').on('click', function() {
 						$('#tb-doi').show();
-						var ajax_nonce = '<?php echo wp_create_nonce('horsetools_search_get'); ?>';
+						var ajax_nonce = <?php echo wp_json_encode( wp_create_nonce( 'horsetools_search_get' ) ); ?>;
+						var ajax_url   = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 						var page = 1;
 						var sopost = 0;
 						function callAjax() {
 							$.ajax({
 								type: 'POST',
-								url: '<?php echo admin_url('admin-ajax.php'); ?>',
+								url: ajax_url,
 								data: {
 									action: 'horsetools_json_get',
 									security: ajax_nonce,
 									page: page
 								},
 								success: function(response) {
-									var jsonResponse = JSON.parse(response);
+									var jsonResponse = null;
+									try {
+										jsonResponse = (typeof response === 'string') ? JSON.parse(response) : response;
+									} catch (e) {
+										jsonResponse = null;
+									}
+									if (!jsonResponse || typeof jsonResponse.page === 'undefined') {
+										$('#loadbarprocess').empty().append($('<span></span>').text(htErrMsg));
+										$('#tb-doi').hide();
+										return;
+									}
 									if (jsonResponse.page === -1) {
-										$('#loadbarprocess').html('<span><?php _e("Number of data completed: '+sopost+'", "horse-tools"); ?></span>');
+										$('#loadbarprocess').empty().append($('<span></span>').text(htDoneTpl.replace('%s', String(sopost))));
 										$('#tb-doi').hide();
 									} else {
 										sopost = jsonResponse.count;
-										var html = '<span><?php _e("Please wait: '+sopost+'", "horse-tools"); ?></span>';
-										$('#starprocess').html(html);
+										$('#starprocess').empty().append($('<span></span>').text(htWaitTpl.replace('%s', String(sopost))));
 										page = jsonResponse.page;
 										callAjax();
 									}
+								},
+								error: function() {
+									$('#loadbarprocess').empty().append($('<span></span>').text(htErrMsg));
+									$('#tb-doi').hide();
 								}
 							});
 						}
 						callAjax();
 					});
 					$('#delete-json-folder').on('click', function() {
-						var ajax_nonce = '<?php echo wp_create_nonce('horsetools_search_del'); ?>'; 
+						var ajax_nonce = <?php echo wp_json_encode( wp_create_nonce( 'horsetools_search_del' ) ); ?>;
+						var ajax_url   = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 						function callAjax() {
 							$.ajax({
 								type: 'POST',
-								url: '<?php echo admin_url('admin-ajax.php'); ?>',
+								url: ajax_url,
 								data: {
 									action: 'horsetools_json_del', 
 									security: ajax_nonce
 								},
-								success: function(response) {
-									$('#loadbarprocess').html('<span><?php _e("Deletion successful", "horse-tools"); ?></span>'); 
+								success: function() {
+									$('#loadbarprocess').empty().append($('<span></span>').text(htDelMsg));
+								},
+								error: function() {
+									$('#loadbarprocess').empty().append($('<span></span>').text(htErrMsg));
 								}
 							});
 						}
 						callAjax();
 					});	
-				});	
 				});
 				</script>
 				<div id="loadbarprocess"></div>

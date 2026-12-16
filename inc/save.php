@@ -55,6 +55,15 @@ function horsetools_save_fields() {
  * @return array
  */
 function horsetools_sanitize_for_option( $option, $input ) {
+	if ( function_exists( 'horsetools_sanitize_callbacks' ) ) {
+		$callbacks = horsetools_sanitize_callbacks();
+		if ( isset( $callbacks[ $option ] ) && function_exists( $callbacks[ $option ] ) ) {
+			if ( is_array( $input ) && defined( 'HORSETOOLS_SCOPE_FIELD' ) ) {
+				unset( $input[ HORSETOOLS_SCOPE_FIELD ] );
+			}
+			return call_user_func( $callbacks[ $option ], $input );
+		}
+	}
 	if ( 'horsetools_clean_settings' === $option && function_exists( 'horsetools_sanitize_clean' ) ) {
 		return horsetools_sanitize_clean( $input );
 	}
@@ -69,7 +78,7 @@ function horsetools_sanitize_for_option( $option, $input ) {
  */
 function horsetools_save_handler() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_die( esc_html__( 'You are not allowed to change these settings.', 'horse-tools' ), 403 );
+		wp_die( esc_html__( 'You are not allowed to change these settings.', 'horse-tools' ), '', array( 'response' => 403 ) );
 	}
 	check_admin_referer( HORSETOOLS_SAVE_ACTION );
 

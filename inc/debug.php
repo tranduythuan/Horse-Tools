@@ -297,7 +297,7 @@ class horsetools_get_config {
 // Chi ghi wp-config.php khi admin thuc su thay doi cai dat (khong chay moi request)
 /** @return string The folder the log lives in. */
 function horsetools_debug_log_dir() {
-	return WP_CONTENT_DIR . '/horsetools-logs';
+	return rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/' ) . '/horsetools-logs';
 }
 
 /**
@@ -382,22 +382,26 @@ function horsetools_debug_log_path() {
  * @return void
  */
 function horsetools_debug_log_guard_keep( $path ) {
+	if ( ! is_string( $path ) || '' === $path ) {
+		return;
+	}
+	$norm = str_replace( '\\', '/', $path );
 	// Only files this plugin named. If the owner pointed WP_DEBUG_LOG somewhere
 	// of their own, it is theirs and prepending a PHP tag to it would be rude at
 	// best and would corrupt whatever reads it at worst.
-	if ( '.log.php' !== substr( $path, -8 ) || 0 !== strpos( $path, horsetools_debug_log_dir() . '/' ) ) {
+	if ( '.log.php' !== substr( $norm, -8 ) || 0 !== strpos( $norm, horsetools_debug_log_dir() . '/' ) ) {
 		return;
 	}
-	if ( ! file_exists( $path ) ) {
-		@file_put_contents( $path, horsetools_php_guard(), LOCK_EX ); // phpcs:ignore
+	if ( ! file_exists( $norm ) ) {
+		@file_put_contents( $norm, horsetools_php_guard(), LOCK_EX ); // phpcs:ignore
 		return;
 	}
-	$head = (string) @file_get_contents( $path, false, null, 0, 5 ); // phpcs:ignore
+	$head = (string) @file_get_contents( $norm, false, null, 0, 5 ); // phpcs:ignore
 	if ( '<?php' === $head ) {
 		return;
 	}
-	$body = (string) @file_get_contents( $path ); // phpcs:ignore
-	@file_put_contents( $path, horsetools_php_guard() . $body, LOCK_EX ); // phpcs:ignore
+	$body = (string) @file_get_contents( $norm ); // phpcs:ignore
+	@file_put_contents( $norm, horsetools_php_guard() . $body, LOCK_EX ); // phpcs:ignore
 }
 
 /**
@@ -413,7 +417,7 @@ function horsetools_debug_log_guard_keep( $path ) {
  * @return bool
  */
 function horsetools_debug_log_absorb( $src, $dest ) {
-	if ( ! is_file( $src ) || $src === $dest || ! file_exists( $dest ) ) {
+	if ( ! is_string( $src ) || ! is_string( $dest ) || ! is_file( $src ) || str_replace( '\\', '/', $src ) === str_replace( '\\', '/', $dest ) || ! file_exists( $dest ) ) {
 		return false;
 	}
 	$body = (string) @file_get_contents( $src ); // phpcs:ignore
@@ -472,7 +476,7 @@ function horsetools_debug_log_secure_orphans() {
 	$dest   = horsetools_debug_log_path();
 	$done   = 0;
 	foreach ( $orphans as $src ) {
-		if ( $src === $in_use ) {
+		if ( str_replace( '\\', '/', $src ) === $in_use ) {
 			continue;
 		}
 		if ( horsetools_debug_log_absorb( $src, $dest ) ) {
@@ -498,7 +502,7 @@ function horsetools_debug_log_secure_orphans() {
  */
 function horsetools_debug_log_adopt() {
 	$done = horsetools_debug_log_secure_orphans();
-	$pub  = WP_CONTENT_DIR . '/debug.log';
+	$pub  = rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/' ) . '/debug.log';
 	if ( horsetools_debug_log_absorb( $pub, horsetools_debug_log_path() ) ) {
 		$done++;
 	}
@@ -516,9 +520,9 @@ function horsetools_debug_log_adopt() {
  */
 function horsetools_debug_log_current() {
 	if ( defined( 'WP_DEBUG_LOG' ) && is_string( WP_DEBUG_LOG ) && '' !== WP_DEBUG_LOG ) {
-		return WP_DEBUG_LOG;
+		return str_replace( '\\', '/', WP_DEBUG_LOG );
 	}
-	return WP_CONTENT_DIR . '/debug.log';
+	return rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/' ) . '/debug.log';
 }
 
 function horsetools_apply_debug_constants() {
@@ -569,7 +573,8 @@ function horsetools_apply_debug_constants() {
 	}
 
 	try {
-		$transformer = new horsetools_chandebug($wp_debug_toggle->config_path);
+		$transformer      = new horsetools_chandebug( $wp_debug_toggle->config_path );
+		$actually_applied = is_array( $applied ) ? $applied : array();
 		foreach ( $desired as $constant_name => $constant_value ) {
 			// 'raw' means the value goes into wp-config.php verbatim, so the
 			// only safe values are the ones this function builds: a boolean
@@ -579,10 +584,11 @@ function horsetools_apply_debug_constants() {
 			if ( ! preg_match( "/^(?:true|false|'[^'\\\\]*')$/", $constant_value ) ) {
 				continue;
 			}
-			$transformer->update('constant', $constant_name, $constant_value, array('raw' => true));
+			$transformer->update( 'constant', $constant_name, $constant_value, array( 'raw' => true ) );
+			$actually_applied[ $constant_name ] = $constant_value;
 		}
-		update_option('horsetools_debug_applied', $desired);
-		if ( $want_log ) {
+		update_option( 'horsetools_debug_applied', $actually_applied );
+		if ( $want_log && isset( $actually_applied['WP_DEBUG_LOG'] ) && $actually_applied['WP_DEBUG_LOG'] === $desired['WP_DEBUG_LOG'] ) {
 			// Only now, with wp-config.php pointing at the protected file. Doing it
 			// any earlier would delete an exposed log that PHP then recreates under
 			// the same exposed name on the next notice.
@@ -623,9 +629,11 @@ function horsetools_debug_log_truncate( $path ) {
 
 // xoa debug log
 function horsetools_clear_debug_log() {
-	check_ajax_referer('horsetools_nonce_deldebug', 'security');
 	if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
+        wp_send_json_error('forbidden', 403);
+    }
+	if (false === check_ajax_referer('horsetools_nonce_deldebug', 'security', false)) {
+        wp_send_json_error('invalid_nonce', 403);
     }
     if (defined('WP_DEBUG_LOG') && WP_DEBUG_LOG) {
         $debug_log_path = horsetools_debug_log_current();
@@ -646,9 +654,11 @@ function horsetools_clear_debug_log() {
 add_action('wp_ajax_horsetools_clear_debug_log', 'horsetools_clear_debug_log');
 // load debug
 function horsetools_get_debug_log_callback() {
-    check_ajax_referer('horsetools_nonce_getdebug', 'security');
     if (!current_user_can('manage_options')){
         wp_send_json_error('forbidden', 403);
+    }
+    if (false === check_ajax_referer('horsetools_nonce_getdebug', 'security', false)) {
+        wp_send_json_error('invalid_nonce', 403);
     }
     $debug_log_path = horsetools_debug_log_current();
     // Kiểm tra xem tệp tồn tại không trước khi đọc nó

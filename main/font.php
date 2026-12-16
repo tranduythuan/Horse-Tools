@@ -18,17 +18,17 @@ function horsetools_font_options_page( $embed = false ) {
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-book"></i> <?php _e('ADD FONT', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-letter-case"></i> <?php _e('USE FONT', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-book"></i> <?php _e('ADD FONT', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-letter-case"></i> <?php _e('USE FONT', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
 		<?php endif; ?>
 			<?php 
 			if( isset($_GET['valid']) && $_GET['valid'] == 'true' ){
-                    echo '<div class="ht-updated">'. __('Upload font success', 'horse-tools'). '</div>';
+                    echo '<div class="ht-updated">'. esc_html__('Upload font success', 'horse-tools'). '</div>';
             } else if( isset($_GET['valid']) && $_GET['valid'] == 'false' ){
-                    echo '<div class="ht-updated">'. __('Upload font error', 'horse-tools'). '</div>';
+                    echo '<div class="ht-updated">'. esc_html__('Upload font error', 'horse-tools'). '</div>';
             }
                 if( isset($_GET['delete_font_key']) ){
                     echo '<div class="ht-updated">'. esc_html( isset($delete['status']) ? $delete['status'] : '' ) .'</div>';
@@ -40,7 +40,7 @@ function horsetools_font_options_page( $embed = false ) {
 			<div class="ht-card">
 			  <h3><i class="ti ti-book"></i> <?php _e('Add fonts', 'horse-tools') ?></h3>
 			    <p>
-				<input class="ht-input-big" type="text" placeholder="<?php _e('Name the font', 'horse-tools'); ?>" name="horsetools_font_name" required />
+				<input class="ht-input-big" type="text" placeholder="<?php esc_attr_e('Name the font', 'horse-tools'); ?>" name="horsetools_font_name" required />
 				</p>
 				<label class="ht-label-file">
 				<input class="ht-input-file" type="file" name="horsetools_upload_file" required />
@@ -54,7 +54,8 @@ function horsetools_font_options_page( $embed = false ) {
                     <?php 
                     $fontsData = horsetools_get_uploaded_font_data();
                     if (!empty($fontsData)){
-                         foreach ($fontsData as $key => $fontData){ ?>
+                         foreach ($fontsData as $key => $fontData){
+                            if ( ! is_array( $fontData ) || ! isset( $fontData['font_name'] ) || ! is_scalar( $fontData['font_name'] ) ) { continue; } ?>
                             <li>
                                 <article class="ht-box-font">
                                     <div class="ht-box-top">
@@ -63,7 +64,7 @@ function horsetools_font_options_page( $embed = false ) {
                                     </div>
                                     <div class="ht-box-dow">
                                         <div class="font-dele">
-										<a onclick="if (!confirm('<?php _e('Do you want to delete?', 'horse-tools'); ?>')){return false;}" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=' . ( $embed ? 'horsetools-display-options' : 'horsetools-font-options' ) . '&delete_font_key=' . rawurlencode( sanitize_key( $key ) ) ), 'horsetools_delete_font_' . sanitize_key( $key ) ) ); ?>"><i class="ti ti-trash"></i></a>
+										<a onclick="if (!confirm('<?php echo esc_js( __('Do you want to delete?', 'horse-tools') ); ?>')){return false;}" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=' . ( $embed ? 'horsetools-display-options' : 'horsetools-font-options' ) . '&delete_font_key=' . rawurlencode( sanitize_key( $key ) ) ), 'horsetools_delete_font_' . sanitize_key( $key ) ) ); ?>"><i class="ti ti-trash"></i></a>
 										</div>
                                     </div>
                                 </article>
@@ -109,13 +110,15 @@ function horsetools_font_options_page( $embed = false ) {
 					echo '<div class="ht-font-box">';
 					for ($i = 1; $i <= 14; $i++) { 
 					echo '<div class="ht-font-sel">' . $p_contents[$i - 1] . ''; 
-						$selected = ($horsetools_fontset_options['font' . $i] ?? '') === 'Default' ? 'selected="selected"' : ''; ?>
+						$ht_cur_font = ( is_array($horsetools_fontset_options) && isset($horsetools_fontset_options['font' . $i]) && is_scalar($horsetools_fontset_options['font' . $i]) ) ? (string) $horsetools_fontset_options['font' . $i] : '';
+						$selected = ($ht_cur_font === 'Default') ? 'selected="selected"' : ''; ?>
 						<p>
 						<select name="horsetools_fontset_settings[font<?php echo $i; ?>]" class="font-select select2" style="width:100%;">
 							<option value="Default" <?php echo $selected; ?>>Default</option> 
 							<?php 
 							foreach ($fontsData as $fontData) {
-								$selected = ($horsetools_fontset_options['font' . $i] ?? '') === $fontData['font_name'] ? 'selected="selected"' : ''; ?>
+								if ( ! is_array( $fontData ) || ! isset( $fontData['font_name'] ) || ! is_scalar( $fontData['font_name'] ) ) { continue; }
+								$selected = ($ht_cur_font === (string) $fontData['font_name']) ? 'selected="selected"' : ''; ?>
 								<option value="<?php echo esc_attr($fontData['font_name']); ?>" <?php echo $selected; ?>><?php echo esc_html($fontData['font_name']); ?></option>
 							<?php } ?>
 						</select>
@@ -153,11 +156,11 @@ function horsetools_font_options_page( $embed = false ) {
 	jQuery('#ht-form-font').on('submit', function(e){
 		e.preventDefault();
 		var formData = new FormData(this);
-		var ajax_nonce = '<?php echo wp_create_nonce('horsetools_font_nonce'); ?>';
+		var ajax_nonce = <?php echo wp_json_encode( wp_create_nonce('horsetools_font_nonce') ); ?>;
 		formData.append('action', 'horsetools_upload_fonts');
 		formData.append('security', ajax_nonce);
 		jQuery.ajax({
-			url: '<?php echo admin_url( 'admin-ajax.php' ); ?>',
+			url: <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>,
 			type: 'POST',
 			data: formData,
 			cache: false,
@@ -171,6 +174,9 @@ function horsetools_font_options_page( $embed = false ) {
 					window.location.href = "admin.php?page=horsetools-display-options&valid=false";
 				}
 			},
+			error: function() {
+				window.location.href = "admin.php?page=horsetools-display-options&valid=false";
+			}
 		})
 	});
 	jQuery(document).ready(function($){
@@ -218,7 +224,7 @@ function horsetools_font_options_link() {
 // Menu removed in 1.2.81: now a tab on a grouped screen.
 // add_action('admin_menu', 'horsetools_font_options_link');
 function horsetools_font_register_settings() {
-	register_setting( 'horsetools_fontset_settings_group', 'horsetools_fontset_settings', array( 'sanitize_callback' => 'horsetools_sanitize_font' ) );
+	register_setting( 'horsetools_fontset_settings_group', 'horsetools_fontset_settings', array( 'sanitize_callback' => 'horsetools_sanitize_fontset' ) );
 }
 add_action('admin_init', 'horsetools_font_register_settings');
 // clear cache

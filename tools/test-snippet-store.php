@@ -212,10 +212,13 @@ foreach ( array( 'horsetools_php_sign', 'horsetools_php_signature_ok' ) as $fn )
 		}
 	}
 }
-$php_tmp = __DIR__ . '/_extracted-php-sig.php';
+$php_tmp = sys_get_temp_dir() . '/ht-extracted-php-sig-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) ) . '.php';
 file_put_contents( $php_tmp, "<?php\n" . $php_src );
-require $php_tmp;
-unlink( $php_tmp );
+try {
+	require $php_tmp;
+} finally {
+	@unlink( $php_tmp );
+}
 
 /* --------------------------------------------------------------- the tests */
 

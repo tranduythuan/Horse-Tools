@@ -73,11 +73,553 @@ function horsetools_chat_append_msg( $href, $msg, $param = 'text' ) {
  * @param string $tit_no  Fallback name.
  * @return string
  */
+function horsetools_chat_codepoint_to_utf8( $cp ) {
+	$cp = (int) $cp;
+	if ( $cp <= 0 || $cp > 0x10FFFF || ( $cp >= 0xD800 && $cp <= 0xDFFF ) ) {
+		return "\xEF\xBF\xBD";
+	}
+	if ( $cp <= 0x7F ) {
+		return chr( $cp );
+	}
+	if ( $cp <= 0x7FF ) {
+		return chr( 0xC0 | ( $cp >> 6 ) )
+			. chr( 0x80 | ( $cp & 0x3F ) );
+	}
+	if ( $cp <= 0xFFFF ) {
+		return chr( 0xE0 | ( $cp >> 12 ) )
+			. chr( 0x80 | ( ( $cp >> 6 ) & 0x3F ) )
+			. chr( 0x80 | ( $cp & 0x3F ) );
+	}
+	return chr( 0xF0 | ( $cp >> 18 ) )
+		. chr( 0x80 | ( ( $cp >> 12 ) & 0x3F ) )
+		. chr( 0x80 | ( ( $cp >> 6 ) & 0x3F ) )
+		. chr( 0x80 | ( $cp & 0x3F ) );
+}
+
+function horsetools_chat_decode_html_entities( $val ) {
+	$val = (string) $val;
+	for ( $pass = 0; $pass < 5; $pass++ ) {
+		$prev = $val;
+		$val  = html_entity_decode( $val, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$val  = (string) preg_replace_callback(
+			'/&#(?:0*(\d+)|[xX]0*([0-9a-fA-F]+));?/',
+			function ( $m ) {
+				if ( isset( $m[1] ) && '' !== $m[1] ) {
+					$cp = ( strlen( $m[1] ) > 7 ) ? 0 : intval( $m[1], 10 );
+				} else {
+					$hex = isset( $m[2] ) ? $m[2] : '';
+					$cp  = ( '' === $hex || strlen( $hex ) > 6 ) ? 0 : hexdec( $hex );
+				}
+				return horsetools_chat_codepoint_to_utf8( $cp );
+			},
+			$val
+		);
+		if ( $val === $prev ) {
+			break;
+		}
+	}
+	return $val;
+}
+
+function horsetools_chat_is_safe_svg_attr( $name, $local, $val ) {
+	$name              = strtolower( (string) $name );
+	$local             = strtolower( (string) $local );
+	$val               = horsetools_chat_decode_html_entities( (string) $val );
+	$paint_attrs       = array( 'style', 'fill', 'stroke', 'clip-path', 'mask', 'filter', 'marker-start', 'marker-mid', 'marker-end', 'stop-color' );
+	$is_paint_or_style = in_array( $name, $paint_attrs, true );
+
+	if ( 0 === strpos( $name, 'on' ) ) {
+		return false;
+	}
+	if ( ( $is_paint_or_style || 'href' === $name || 'xlink:href' === $name )
+		&& preg_match( '/&#|&[a-z][a-z0-9]*;/i', $val ) ) {
+		return false;
+	}
+	if ( 'href' === $local || 'xlink:href' === $name ) {
+		return (bool) preg_match( '/^#[a-zA-Z_][\w:-]*$/', trim( $val ) );
+	}
+	if ( $is_paint_or_style && false !== strpos( $val, '\\' ) ) {
+		return false;
+	}
+
+	$stripped = preg_replace( '/\/\*[\s\S]*?\*\//', '', $val );
+	$stripped = (string) $stripped;
+	if ( $is_paint_or_style && false !== strpos( $stripped, '/*' ) ) {
+		return false;
+	}
+
+	$decoded = preg_replace_callback(
+		'/\\\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?/',
+		function ( $m ) {
+			$cp = hexdec( $m[1] );
+			if ( $cp > 0 && $cp <= 0x7F ) {
+				return chr( $cp );
+			}
+			return '';
+		},
+		$stripped
+	);
+	$decoded = preg_replace( '/\\\\(.)/s', '$1', (string) $decoded );
+
+	$candidates = ( $decoded === $stripped ) ? array( $stripped ) : array( $stripped, $decoded );
+	foreach ( $candidates as $cand ) {
+		$noctl = (string) preg_replace( '/[\x00-\x1f\x7f]+/', '', $cand );
+		$views = ( $noctl === $cand ) ? array( $cand ) : array( $cand, $noctl );
+		foreach ( $views as $view ) {
+			if ( preg_match( '/@import|expression\s*\(|-moz-binding|behavior\s*:|progid\s*:|(?:javascript|vbscript|data)\s*:/i', $view ) ) {
+				return false;
+			}
+			if ( $is_paint_or_style ) {
+				if ( preg_match( '/(?<![a-z0-9_-])(?:-(?:webkit|moz|ms|o)-)?(?:image-set|image-rect|image|src|cross-fade)\s*\(/i', $view ) ) {
+					return false;
+				}
+				if ( preg_match( '/(?:https?|ftp|file|blob|filesystem|javascript|vbscript|data)\s*:|\/\//i', $view ) ) {
+					return false;
+				}
+			}
+			$url_count = preg_match_all( '/url\s*\(/i', $view, $m_all );
+			if ( $url_count > 0 ) {
+				if ( 'style' === $name ) {
+					$ok_count = preg_match_all( '/url\(\s*(["\']?)#[a-zA-Z_][\w:-]*\1\s*\)/i', $view, $m_ok );
+					if ( $ok_count !== $url_count ) {
+						return false;
+					}
+				} else {
+					if ( ! preg_match( '/^url\(\s*(["\']?)#[a-zA-Z_][\w:-]*\1\s*\)$/i', trim( $view ) ) ) {
+						return false;
+					}
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
+function horsetools_chat_strip_doctype_declarations( $svg ) {
+	$svg = (string) $svg;
+	$len = strlen( $svg );
+	$out = '';
+	$i   = 0;
+
+	while ( $i < $len ) {
+		$pos = strpos( $svg, '<!', $i );
+		if ( false === $pos ) {
+			$out .= substr( $svg, $i );
+			break;
+		}
+		if ( $pos > $i ) {
+			$out .= substr( $svg, $i, $pos - $i );
+		}
+		$i = $pos;
+
+		if ( '<!--' === substr( $svg, $i, 4 ) ) {
+			$end_comment = strpos( $svg, '-->', $i + 4 );
+			if ( false === $end_comment ) {
+				$out .= substr( $svg, $i );
+				break;
+			}
+			$out .= substr( $svg, $i, $end_comment + 3 - $i );
+			$i    = $end_comment + 3;
+			continue;
+		}
+
+		if ( '<![CDATA[' === strtoupper( substr( $svg, $i, 9 ) ) ) {
+			$end_cdata = strpos( $svg, ']]>', $i + 9 );
+			if ( false === $end_cdata ) {
+				$out .= substr( $svg, $i );
+				break;
+			}
+			$out .= substr( $svg, $i, $end_cdata + 3 - $i );
+			$i    = $end_cdata + 3;
+			continue;
+		}
+
+		if ( preg_match( '/\G<!(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)(?=[\s\[>])/i', $svg, $m, 0, $i ) ) {
+			$j             = $i + strlen( $m[0] );
+			$quote         = '';
+			$bracket_depth = 0;
+			while ( $j < $len ) {
+				$ch = $svg[ $j ];
+				if ( '' !== $quote ) {
+					if ( $ch === $quote ) {
+						$quote = '';
+					}
+					$j++;
+					continue;
+				}
+				if ( $bracket_depth > 0 && '<' === $ch && '!--' === substr( $svg, $j + 1, 3 ) ) {
+					$end_comment = strpos( $svg, '-->', $j + 4 );
+					if ( false === $end_comment ) {
+						$j = $len;
+						break;
+					}
+					$j = $end_comment + 3;
+					continue;
+				}
+				if ( '"' === $ch || "'" === $ch ) {
+					$quote = $ch;
+				} elseif ( '[' === $ch ) {
+					$bracket_depth++;
+				} elseif ( ']' === $ch ) {
+					if ( $bracket_depth > 0 ) {
+						$bracket_depth--;
+					}
+				} elseif ( '>' === $ch && 0 === $bracket_depth ) {
+					$j++;
+					break;
+				}
+				$j++;
+			}
+			$i = $j;
+			continue;
+		}
+
+		$out .= '<!';
+		$i   += 2;
+	}
+
+	return $out;
+}
+
+function horsetools_chat_extract_root_svg( $svg ) {
+	$svg = horsetools_chat_strip_doctype_declarations( (string) $svg );
+	$len = strlen( $svg );
+	$i   = 0;
+
+	while ( $i < $len ) {
+		$lt = strpos( $svg, '<', $i );
+		if ( false === $lt ) {
+			return '';
+		}
+		if ( '<!--' === substr( $svg, $lt, 4 ) ) {
+			$end = strpos( $svg, '-->', $lt + 4 );
+			if ( false === $end ) {
+				return '';
+			}
+			$i = $end + 3;
+			continue;
+		}
+		if ( '<?' === substr( $svg, $lt, 2 ) ) {
+			$end = strpos( $svg, '?>', $lt + 2 );
+			if ( false === $end ) {
+				return '';
+			}
+			$i = $end + 2;
+			continue;
+		}
+		if ( '<![CDATA[' === strtoupper( substr( $svg, $lt, 9 ) ) ) {
+			$end = strpos( $svg, ']]>', $lt + 9 );
+			if ( false === $end ) {
+				return '';
+			}
+			$i = $end + 3;
+			continue;
+		}
+		if ( preg_match( '/\G<svg(?=[\s>\/])/i', $svg, $m, 0, $lt ) ) {
+			return substr( $svg, $lt );
+		}
+		$i = $lt + 1;
+	}
+
+	return '';
+}
+
+function horsetools_chat_strip_comments_and_escape_cdata( $svg ) {
+	$svg = (string) $svg;
+	$len = strlen( $svg );
+	$out = '';
+	$i   = 0;
+
+	while ( $i < $len ) {
+		$pos = strpos( $svg, '<!', $i );
+		if ( false === $pos ) {
+			$out .= substr( $svg, $i );
+			break;
+		}
+		if ( $pos > $i ) {
+			$out .= substr( $svg, $i, $pos - $i );
+		}
+		$i = $pos;
+
+		if ( '<!--' === substr( $svg, $i, 4 ) ) {
+			$end = strpos( $svg, '-->', $i + 4 );
+			if ( false === $end ) {
+				break;
+			}
+			$i = $end + 3;
+			continue;
+		}
+		if ( '<![CDATA[' === strtoupper( substr( $svg, $i, 9 ) ) ) {
+			$end = strpos( $svg, ']]>', $i + 9 );
+			if ( false === $end ) {
+				break;
+			}
+			$inner = substr( $svg, $i + 9, $end - ( $i + 9 ) );
+			$out  .= htmlspecialchars( $inner, ENT_QUOTES, 'UTF-8' );
+			$i     = $end + 3;
+			continue;
+		}
+		$out .= '<!';
+		$i   += 2;
+	}
+
+	return $out;
+}
+
+function horsetools_chat_sanitize_svg( $svg ) {
+	$svg = (string) $svg;
+	if ( '' === trim( $svg ) ) {
+		return '';
+	}
+	if ( function_exists( 'horsetools_svg_decode_bom' ) ) {
+		$svg = horsetools_svg_decode_bom( $svg );
+	}
+	$svg = trim( $svg );
+	if ( '' === $svg ) {
+		return '';
+	}
+	if ( preg_match( '/^<i\s+class=["\'](ti\s+ti-[a-z0-9-]+)["\'](?:\s+aria-hidden=["\']true["\'])?\s*><\/i>$/i', $svg, $m ) ) {
+		return '<i class="' . esc_attr( strtolower( $m[1] ) ) . '" aria-hidden="true"></i>';
+	}
+	$svg = horsetools_chat_extract_root_svg( $svg );
+	if ( '' === trim( $svg ) ) {
+		return '';
+	}
+	if ( PHP_VERSION_ID >= 80100 && ! class_exists( '\\enshrined\\svgSanitize\\Sanitizer', false ) ) {
+		$autoload = defined( 'HORSETOOLS_DIR' ) ? HORSETOOLS_DIR . 'link/svg-sanitize/vendor/autoload.php' : '';
+		if ( $autoload && file_exists( $autoload ) ) {
+			require_once $autoload;
+		}
+	}
+	if ( class_exists( '\\enshrined\\svgSanitize\\Sanitizer' ) ) {
+		$sanitizer = new \enshrined\svgSanitize\Sanitizer();
+		$sanitizer->removeRemoteReferences( true );
+		try {
+			$clean = $sanitizer->sanitize( $svg );
+		} catch ( \Throwable $e ) {
+			$clean = false;
+		}
+		if ( false === $clean || '' === trim( (string) $clean ) ) {
+			return '';
+		}
+		$svg = horsetools_chat_extract_root_svg( (string) $clean );
+		if ( '' === trim( $svg ) ) {
+			return '';
+		}
+	}
+	$allowed_tags = array(
+		'svg'            => true,
+		'g'              => true,
+		'path'           => true,
+		'circle'         => true,
+		'rect'           => true,
+		'line'           => true,
+		'polyline'       => true,
+		'polygon'        => true,
+		'ellipse'        => true,
+		'defs'           => true,
+		'lineargradient' => true,
+		'radialgradient' => true,
+		'stop'           => true,
+		'title'          => true,
+		'desc'           => true,
+		'symbol'         => true,
+		'use'            => true,
+		'clippath'       => true,
+		'mask'           => true,
+		'pattern'        => true,
+		'text'           => true,
+		'tspan'          => true,
+	);
+	$allowed_attrs = array(
+		'xmlns'              => true,
+		'xmlns:xlink'        => true,
+		'xml:space'          => true,
+		'viewbox'            => true,
+		'width'              => true,
+		'height'             => true,
+		'fill'               => true,
+		'stroke'             => true,
+		'stroke-width'       => true,
+		'stroke-linecap'     => true,
+		'stroke-linejoin'    => true,
+		'stroke-miterlimit'  => true,
+		'stroke-dasharray'   => true,
+		'stroke-dashoffset'  => true,
+		'd'                  => true,
+		'cx'                 => true,
+		'cy'                 => true,
+		'r'                  => true,
+		'rx'                 => true,
+		'ry'                 => true,
+		'x'                  => true,
+		'y'                  => true,
+		'x1'                 => true,
+		'y1'                 => true,
+		'x2'                 => true,
+		'y2'                 => true,
+		'dx'                 => true,
+		'dy'                 => true,
+		'points'             => true,
+		'transform'          => true,
+		'class'              => true,
+		'id'                 => true,
+		'style'              => true,
+		'opacity'            => true,
+		'fill-opacity'       => true,
+		'stroke-opacity'     => true,
+		'fill-rule'          => true,
+		'clip-rule'          => true,
+		'offset'             => true,
+		'stop-color'         => true,
+		'stop-opacity'       => true,
+		'gradientunits'      => true,
+		'gradienttransform'  => true,
+		'spreadmethod'       => true,
+		'patternunits'       => true,
+		'patterntransform'   => true,
+		'clippathunits'      => true,
+		'maskunits'          => true,
+		'preserveaspectratio'=> true,
+		'version'            => true,
+		'aria-hidden'        => true,
+		'aria-label'         => true,
+		'role'               => true,
+		'focusable'          => true,
+		'href'               => true,
+		'xlink:href'         => true,
+	);
+	if ( class_exists( 'DOMDocument' ) ) {
+		$prev = libxml_use_internal_errors( true );
+		$dom  = new DOMDocument();
+		$ok   = $dom->loadXML( $svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $prev );
+		if ( ! $ok || ! $dom->documentElement || 'svg' !== strtolower( (string) $dom->documentElement->localName ) ) {
+			return '';
+		}
+		$walk = function ( $node ) use ( &$walk, $dom, $allowed_tags, $allowed_attrs ) {
+			$children = array();
+			foreach ( $node->childNodes as $child ) {
+				$children[] = $child;
+			}
+			foreach ( $children as $child ) {
+				if ( XML_ELEMENT_NODE === $child->nodeType ) {
+					$tag = strtolower( (string) $child->localName );
+					if ( ! isset( $allowed_tags[ $tag ] ) ) {
+						$node->removeChild( $child );
+						continue;
+					}
+					if ( $child->hasAttributes() ) {
+						$remove_attrs = array();
+						foreach ( $child->attributes as $attr ) {
+							$name  = strtolower( (string) $attr->nodeName );
+							$local = strtolower( (string) $attr->localName );
+							$val   = (string) $attr->nodeValue;
+							if ( ! isset( $allowed_attrs[ $name ] ) || ! horsetools_chat_is_safe_svg_attr( $name, $local, $val ) ) {
+								$remove_attrs[] = $attr->nodeName;
+							}
+						}
+						foreach ( $remove_attrs as $rm ) {
+							$child->removeAttribute( $rm );
+						}
+					}
+					$walk( $child );
+				} elseif ( XML_CDATA_SECTION_NODE === $child->nodeType ) {
+					$node->replaceChild( $dom->createTextNode( (string) $child->data ), $child );
+				} elseif ( XML_COMMENT_NODE === $child->nodeType || XML_PI_NODE === $child->nodeType ) {
+					$node->removeChild( $child );
+				}
+			}
+		};
+		if ( $dom->documentElement->hasAttributes() ) {
+			$root_rm = array();
+			foreach ( $dom->documentElement->attributes as $attr ) {
+				$name  = strtolower( (string) $attr->nodeName );
+				$local = strtolower( (string) $attr->localName );
+				$val   = (string) $attr->nodeValue;
+				if ( ! isset( $allowed_attrs[ $name ] ) || ! horsetools_chat_is_safe_svg_attr( $name, $local, $val ) ) {
+					$root_rm[] = $attr->nodeName;
+				}
+			}
+			foreach ( $root_rm as $rm ) {
+				$dom->documentElement->removeAttribute( $rm );
+			}
+		}
+		$walk( $dom->documentElement );
+		$clean_xml = $dom->saveXML( $dom->documentElement );
+		if ( ! is_string( $clean_xml ) || '' === trim( $clean_xml ) ) {
+			return '';
+		}
+		return $clean_xml;
+	}
+
+	if ( ! function_exists( 'wp_kses' ) ) {
+		return '';
+	}
+	$svg        = horsetools_chat_strip_comments_and_escape_cdata( $svg );
+	$kses_tags  = array();
+	foreach ( $allowed_tags as $tag => $on ) {
+		$kses_tags[ $tag ] = $allowed_attrs;
+	}
+	$clean_kses = wp_kses( $svg, $kses_tags );
+	$clean_kses = preg_replace_callback(
+		'/<([a-z][a-z0-9:-]*)\b([^>]*)>/i',
+		function ( $tag_m ) use ( $allowed_attrs ) {
+			$tag        = $tag_m[1];
+			$attrs      = $tag_m[2];
+			$self_close = '';
+			if ( preg_match( '/\/\s*$/', $attrs ) ) {
+				$self_close = '/';
+				$attrs      = substr( $attrs, 0, strrpos( $attrs, '/' ) );
+			}
+			$kept_attrs = array();
+			$seen_attrs = array();
+			if ( preg_match_all(
+				'/(?:^|[\s\/]+|(?<=["\']))([a-z][a-z0-9:-]*)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>"\']+))/i',
+				(string) $attrs,
+				$attr_matches,
+				PREG_SET_ORDER
+			) ) {
+				foreach ( $attr_matches as $m ) {
+					$attr_name = strtolower( $m[1] );
+					if ( isset( $seen_attrs[ $attr_name ] ) ) {
+						continue;
+					}
+					$colon = strpos( $attr_name, ':' );
+					$local = ( false !== $colon ) ? substr( $attr_name, $colon + 1 ) : $attr_name;
+					if ( isset( $m[4] ) ) {
+						$raw_val = $m[4];
+					} elseif ( isset( $m[3] ) ) {
+						$raw_val = $m[3];
+					} elseif ( isset( $m[2] ) ) {
+						$raw_val = $m[2];
+					} else {
+						$raw_val = '';
+					}
+					$decoded = horsetools_chat_decode_html_entities( $raw_val );
+					if ( ! isset( $allowed_attrs[ $attr_name ] ) || ! horsetools_chat_is_safe_svg_attr( $attr_name, $local, $decoded ) ) {
+						continue;
+					}
+					$seen_attrs[ $attr_name ] = true;
+					$kept_attrs[]             = $m[1] . '="' . esc_attr( $decoded ) . '"';
+				}
+			}
+			$attr_str = ! empty( $kept_attrs ) ? ' ' . implode( ' ', $kept_attrs ) : '';
+			return '<' . $tag . $attr_str . $self_close . '>';
+		},
+		(string) $clean_kses
+	);
+	$clean_kses = trim( (string) $clean_kses );
+	return ( false !== stripos( $clean_kses, '<svg' ) ) ? $clean_kses : '';
+}
+
 function horsetools_navi_button( $opts, $i, $attr, $svg_no, $tit_no ) {
-	$svg    = (string) ( $opts[ 'chat-nav1' . $i ] ?? '' );
-	$title  = (string) ( $opts[ 'chat-nav2' . $i ] ?? '' );
-	$link   = (string) ( $opts[ 'chat-nav3' . $i ] ?? '' );
-	$anchor = (string) ( $opts[ 'chat-nav4' . $i ] ?? '' );
+	$svg    = ( isset( $opts[ 'chat-nav1' . $i ] ) && is_scalar( $opts[ 'chat-nav1' . $i ] ) ) ? (string) $opts[ 'chat-nav1' . $i ] : '';
+	$title  = ( isset( $opts[ 'chat-nav2' . $i ] ) && is_scalar( $opts[ 'chat-nav2' . $i ] ) ) ? (string) $opts[ 'chat-nav2' . $i ] : '';
+	$link   = ( isset( $opts[ 'chat-nav3' . $i ] ) && is_scalar( $opts[ 'chat-nav3' . $i ] ) ) ? (string) $opts[ 'chat-nav3' . $i ] : '';
+	$anchor = ( isset( $opts[ 'chat-nav4' . $i ] ) && is_scalar( $opts[ 'chat-nav4' . $i ] ) ) ? (string) $opts[ 'chat-nav4' . $i ] : '';
 
 	if ( '' === $svg && '' === $title && '' === $link && '' === $anchor ) {
 		return '';
@@ -85,12 +627,14 @@ function horsetools_navi_button( $opts, $i, $attr, $svg_no, $tit_no ) {
 
 	// A slot pointed at an on-page target by #id/.class has no link of its own;
 	// it still has to be clickable for the script that opens the panel.
-	$href = '' !== $link ? esc_url( $link ) : ( '' !== $anchor ? '#' : '' );
-	$name = '' !== $title ? esc_html( $title ) : $tit_no;
-	// Intentionally raw: custom inline SVG icon, allow-listed in inc/sanitize.php (manage_options only).
-	$icon = '' !== $svg ? $svg : $svg_no;
+	$href       = '' !== $link ? esc_url( $link ) : ( '' !== $anchor ? '#' : '' );
+	$raw_name   = '' !== $title ? $title : $tit_no;
+	$name       = esc_html( $raw_name );
+	$attr_title = esc_attr( $raw_name );
+	$clean_svg  = '' !== $svg ? horsetools_chat_sanitize_svg( $svg ) : '';
+	$icon       = '' !== $clean_svg ? $clean_svg : $svg_no;
 
-	return '<a ' . $attr . ' rel="nofollow" title="' . $name . '"'
+	return '<a ' . (string) $attr . ' rel="nofollow" title="' . $attr_title . '"'
 		. ( '' !== $href ? ' href="' . $href . '"' : '' ) . '>'
 		. $icon . '<span class="ht-navi-span">' . $name . '</span></a>';
 }
@@ -101,12 +645,12 @@ function horsetools_chat_is_open() {
 		return true;
 	}
 	$days = ( isset( $horsetools_options['chat-bh-days'] ) && is_array( $horsetools_options['chat-bh-days'] ) )
-		? array_map( 'intval', $horsetools_options['chat-bh-days'] ) : array();
+		? array_map( 'intval', array_filter( $horsetools_options['chat-bh-days'], 'is_scalar' ) ) : array();
 	if ( $days && ! in_array( (int) current_time( 'w' ), $days, true ) ) {
 		return false;
 	}
-	$open  = isset( $horsetools_options['chat-bh-open'] ) ? trim( (string) $horsetools_options['chat-bh-open'] ) : '';
-	$close = isset( $horsetools_options['chat-bh-close'] ) ? trim( (string) $horsetools_options['chat-bh-close'] ) : '';
+	$open  = ( isset( $horsetools_options['chat-bh-open'] ) && is_scalar( $horsetools_options['chat-bh-open'] ) ) ? trim( (string) $horsetools_options['chat-bh-open'] ) : '';
+	$close = ( isset( $horsetools_options['chat-bh-close'] ) && is_scalar( $horsetools_options['chat-bh-close'] ) ) ? trim( (string) $horsetools_options['chat-bh-close'] ) : '';
 	if ( '' === $open || '' === $close ) {
 		return true;
 	}
@@ -164,16 +708,18 @@ function horsetools_chat_mang(){
 	$cmail = '<svg class="khacus" width="100%" height="100%" viewBox="0 0 70 70" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2"><g transform="matrix(0.117188,0,0,0.117188,5,5)"><path d="M277.216,97.344C224.864,90.72 174.4,108.736 138.688,147.168C103.04,185.6 88.736,237.568 99.456,289.792C111.904,350.272 158.688,398.144 218.656,411.776C231.2,414.656 243.744,416.064 256.128,416.064C280.736,416.064 304.736,410.464 326.944,399.456C334.848,395.52 338.08,385.92 334.176,377.984C330.208,370.048 320.672,366.88 312.704,370.752C285.984,384.032 255.904,387.424 225.76,380.576C178.72,369.888 140.576,330.784 130.816,283.36C122.176,241.376 133.632,199.68 162.144,168.928C190.688,138.208 231.104,123.712 273.12,129.088C336.352,137.28 384,194.688 384,262.688L384,272C384,289.664 369.664,304 352,304C334.336,304 320,289.664 320,272L320,208C320,199.168 312.832,192 304,192C297.44,192 291.84,195.968 289.376,201.6C279.84,195.584 268.64,192 256,192C218.304,192 192,221.6 192,264C192,306.4 218.304,336 256,336C275.872,336 292.416,327.616 303.776,313.6C315.52,327.2 332.672,336 352,336C387.296,336 416,307.296 416,272L416,262.688C416,178.656 356.352,107.584 277.216,97.344ZM256,304C236.256,304 224,288.672 224,264C224,239.328 236.256,224 256,224C275.744,224 288,239.328 288,264C288,288.672 275.744,304 256,304Z" style="fill:#fff;fill-rule:nonzero"/></g></svg>';
 	$cmaps = '<svg class="khacus" width="100%" height="100%" viewBox="0 0 70 70" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2"><g transform="matrix(0.0952291,0,0,0.0952291,10.1997,10.3547)"><path d="M360,11.2C299.2,11.2 250,60 248,122.8C246.4,180.8 302,257.2 335.2,297.2C341.2,304.4 350.4,308.8 360,308.8C369.6,308.8 378.4,304.4 384.8,297.2C418,256.8 474,180.8 472,122.8C470,60 420.8,11.2 360,11.2ZM360,163.2C338,163.2 320,145.2 320,123.2C320,101.2 338,83.2 360,83.2C382,83.2 400,101.2 400,123.2C400,145.2 382,163.2 360,163.2Z" style="fill:#fff;fill-rule:nonzero"/><path d="M49.6,392.8C51.2,397.6 56,400.8 60.8,400.8C62,400.8 63.6,400.4 64.8,400L166.4,363.2L215.6,498.4C217.2,503.2 222,506.4 226.8,506.4C228,506.4 229.6,506 230.8,505.6C237.2,503.2 240.4,496.4 238,490.4L184.8,343.2L142.4,226.8C140,220.4 133.2,217.2 127.2,219.6C120.8,222 117.6,228.8 120,234.8L158.4,340L56.8,376.8C50.4,379.6 47.2,386.4 49.6,392.8Z" style="fill:#fff;fill-rule:nonzero"/><path d="M224.8,230.8L198.4,240.4L187.6,210.4C185.2,204 178.4,200.8 172.4,203.2C166,205.6 162.8,212.4 165.2,218.4L180,260C181.6,264.8 186.4,268 191.2,268C192.4,268 194,267.6 195.2,267.2L232.8,253.6C239.2,251.2 242.4,244.4 240,238.4C237.6,232.4 230.8,228.8 224.8,230.8Z" style="fill:#fff;fill-rule:nonzero"/><path d="M196.4,304.8L260.8,481.2C262.4,486 267.2,489.2 272,489.2C273.2,489.2 274.8,488.8 276,488.4C282.4,486 285.6,479.2 283.2,473.2L257.2,401.6L384.8,355.2L394.4,381.6C396,386.4 400.8,389.6 405.6,389.6C406.8,389.6 408.4,389.2 409.6,388.8C416,386.4 419.2,379.6 416.8,373.6L407.2,347.2L433.6,337.6C440,335.2 443.2,328.4 440.8,322.4C438.4,316 431.6,312.8 425.6,315.2L388,328.8L249.2,379.6L223.2,308L268,291.2C274.4,288.8 277.2,282 275.2,275.6C272.8,269.2 266,266.4 259.6,268.4L203.2,289.2C202.312,289.552 198.8,291.056 196.828,294.996C194.488,299.652 196.124,304.084 196.4,304.8Z" style="fill:#fff;fill-rule:nonzero"/></g></svg>';
 	$chorsetools = '<svg width="100%" height="100%" viewBox="0 0 100 100" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2"><path d="M95.2,64.701L50,87.298L4.8,64.701L4.8,12.702L50.008,35.318L95.2,12.702L95.2,64.701ZM13.8,27.553L13.706,60.097L49.939,76.215L80.887,61.665L13.8,27.553ZM50.008,35.318L95.057,57.741L58.359,31.139L50.008,35.318Z" style="fill:#fff"/></svg>';
-    $msg = !empty($horsetools_options['chat-msg']) ? rawurlencode( $horsetools_options['chat-msg'] ) : '';
+    $msg = (!empty($horsetools_options['chat-msg']) && is_scalar($horsetools_options['chat-msg'])) ? rawurlencode( (string) $horsetools_options['chat-msg'] ) : '';
+    $horsetools_new_ch = horsetools_chat_new_channels();
     foreach ($horsetools_options as $key => $value) {
 			if (preg_match('/^chat-nut1(\d+)$/', $key, $matches)) {
 				$i = $matches[1];
-				if (isset($horsetools_options['chat-nut1'.$i])) {
-					$chat_option = $horsetools_options['chat-nut1'.$i];
-					$chat_text = !empty($horsetools_options['chat-nut2'.$i]) ? esc_html($horsetools_options['chat-nut2'.$i]) : __('Not entered', 'horse-tools');
-					$chat_value = !empty($horsetools_options['chat-nut3'.$i]) ? $horsetools_options['chat-nut3'.$i] : NULL;
-					// Intentionally raw: custom inline SVG icon, allow-listed in inc/sanitize.php (manage_options only).
-					$chat_icon = !empty($horsetools_options['chat-nut4'.$i]) ? $horsetools_options['chat-nut4'.$i] : $chorsetools;
+				if (isset($horsetools_options['chat-nut1'.$i]) && is_scalar($horsetools_options['chat-nut1'.$i])) {
+					$chat_option = (string) $horsetools_options['chat-nut1'.$i];
+					$chat_raw_text = (!empty($horsetools_options['chat-nut2'.$i]) && is_scalar($horsetools_options['chat-nut2'.$i])) ? (string) $horsetools_options['chat-nut2'.$i] : __('Not entered', 'horse-tools');
+					$chat_text = esc_html($chat_raw_text);
+					$chat_value = (!empty($horsetools_options['chat-nut3'.$i]) && is_scalar($horsetools_options['chat-nut3'.$i])) ? (string) $horsetools_options['chat-nut3'.$i] : '';
+					$clean_chat_icon = (!empty($horsetools_options['chat-nut4'.$i]) && is_scalar($horsetools_options['chat-nut4'.$i])) ? horsetools_chat_sanitize_svg($horsetools_options['chat-nut4'.$i]) : '';
+					$chat_icon = '' !== $clean_chat_icon ? $clean_chat_icon : $chorsetools;
 					$chat_new = isset($horsetools_options['chat-nut-new']) ? 'target="_blank"' : NULL;
 					switch ($chat_option) {
 						case 'Phone':
@@ -210,12 +756,11 @@ function horsetools_chat_mang(){
 							echo '<a class="ht-cco ht-cmap" '. $chat_new .' rel="nofollow" title="Maps" href="'. esc_url($chat_value) .'"><i>'. $cmaps .'</i><span>'. $chat_text .'</span></a>';
 							break;
 						case 'Custom':
-							echo '<a class="ht-cco ht-cco-cus ht-ccus" '. $chat_new .' rel="nofollow" title="'. $chat_text .'" href="'. esc_url($chat_value) .'"><i>'. $chat_icon .'</i><span>'. $chat_text .'</span></a>';
+							echo '<a class="ht-cco ht-cco-cus ht-ccus" '. $chat_new .' rel="nofollow" title="'. esc_attr( $chat_raw_text ) .'" href="'. esc_url($chat_value) .'"><i>'. $chat_icon .'</i><span>'. $chat_text .'</span></a>';
 							break;
 					}
 						// Extra channels (Line, Instagram, Facebook, X, YouTube, LinkedIn,
 						// Discord, WeChat, Google) — data-driven, not part of the switch above.
-						$horsetools_new_ch = horsetools_chat_new_channels();
 						if ( isset( $horsetools_new_ch[ $chat_option ] ) ) {
 							$def  = $horsetools_new_ch[ $chat_option ];
 							$href = horsetools_chat_flex_href( $def['base'], $chat_value );
@@ -236,17 +781,20 @@ function horsetools_add_chat(){
 		// skin 1 chat
 		$chat_mojs = isset($horsetools_options['chat-nut-js']) ? 'id="chat-mojs"' : null;
 		$chatmo = isset($horsetools_options['chat-nav1']) ? 'chaton-mobile' : NULL;
-		if (isset($horsetools_options['chat-nut-skin']) && $horsetools_options['chat-nut-skin'] == 'Total'){ ?>
+		$chat_skin = ( isset( $horsetools_options['chat-nut-skin'] ) && is_scalar( $horsetools_options['chat-nut-skin'] ) ) ? (string) $horsetools_options['chat-nut-skin'] : '';
+		$chat_mar  = ( isset( $horsetools_options['chat-nut-mar'] ) && is_scalar( $horsetools_options['chat-nut-mar'] ) ) ? (string) $horsetools_options['chat-nut-mar'] : '';
+		$chat_botv = ( ! empty( $horsetools_options['chat-nut-bot'] ) && is_scalar( $horsetools_options['chat-nut-bot'] ) && is_numeric( $horsetools_options['chat-nut-bot'] ) ) ? (float) $horsetools_options['chat-nut-bot'] : null;
+		if ( $chat_skin == 'Total' ){ ?>
 			<div class="ht-chatbox-skin1 <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox-skin1{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin1{'. $lr2 .'left:auto;}.ht-chatbox-skin1 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox-skin1{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox-skin1{'. $lr2 .'left:auto;}.ht-chatbox-skin1 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin1{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin1{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
@@ -254,40 +802,40 @@ function horsetools_add_chat(){
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin1 svg{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox-skin1 i, .ht-chatbox-skin1 svg, .ht-chatbox-skin1 a:hover span{border-radius:'. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-chatbox-skin1 .ht-cco i{box-shadow: 0 0 0 0px '. horsetools_css_color($horsetools_options['chat-ico-color']) .';}.ht-cco svg{background:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}
 		// skin 2 chat
-		} else if (isset($horsetools_options['chat-nut-skin']) && $horsetools_options['chat-nut-skin'] == 'Effective'){ ?>
+		} else if ( $chat_skin == 'Effective' ){ ?>
 			<div class="ht-chatbox-skin2 <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin2{left:auto;right:0px;}.ht-chatbox-skin2 a:hover span{left:auto;right:45px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? '.ht-chatbox-skin2{left:auto;right:0px;}.ht-chatbox-skin2 a:hover span{left:auto;right:45px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin2{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin2{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
 			}
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin2 svg{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-cco svg{background:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr2 . $bot . $ope . $ico .'</style>';
 			}
 		// skin 3 chat	
-		} else if (isset($horsetools_options['chat-nut-skin']) && $horsetools_options['chat-nut-skin'] == 'Leaves'){ ?>
+		} else if ( $chat_skin == 'Leaves' ){ ?>
 			<div class="ht-chatbox-skin3 <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox-skin3{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin3{'. $lr2 .'left:auto;}.ht-chatbox-skin3 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox-skin3{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox-skin3{'. $lr2 .'left:auto;}.ht-chatbox-skin3 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin3{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin3{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
@@ -295,21 +843,21 @@ function horsetools_add_chat(){
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin3 svg{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox-skin3 i, .ht-chatbox-skin3 svg, .ht-chatbox-skin3 a:hover span{border-radius:0px '. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px 0px '. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-chatbox-skin3 .ht-cco i{box-shadow: 0 0 0 0px '. horsetools_css_color($horsetools_options['chat-ico-color']) .';}.ht-cco svg{background:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}
 		// skin 4 chat	
-		} else if (isset($horsetools_options['chat-nut-skin']) && $horsetools_options['chat-nut-skin'] == 'Floating'){ ?>
+		} else if ( $chat_skin == 'Floating' ){ ?>
 			<div class="ht-chatbox-skin4 <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox-skin4{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin4{'. $lr2 .'left:auto;}.ht-chatbox-skin4 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox-skin4{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox-skin4{'. $lr2 .'left:auto;}.ht-chatbox-skin4 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin4{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin4{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
@@ -317,21 +865,21 @@ function horsetools_add_chat(){
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin4 svg{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox-skin4 i, .ht-chatbox-skin4 svg, .ht-chatbox-skin4 a:hover span{border-radius:'. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-chatbox-skin4 .ht-cpho svg path, .ht-chatbox-skin4 .ht-csms svg path, .ht-chatbox-skin4 .ht-cmes svg path, .ht-chatbox-skin4 .ht-ctel svg path, .ht-chatbox-skin4 .ht-czal svg path, .ht-chatbox-skin4 .ht-cwha svg path, .ht-chatbox-skin4 .ht-cvib svg path, .ht-chatbox-skin4 .ht-csky svg path, .ht-chatbox-skin4 .ht-cmai svg path, .ht-chatbox-skin4 .ht-cmap svg path,.ht-chatbox-skin4 .ht-ccus svg path{fill:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;} .ht-chatbox-skin4 svg{border:2px solid '. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}
 		// skin 5 chat		
-		} else if (isset($horsetools_options['chat-nut-skin']) && $horsetools_options['chat-nut-skin'] == 'Tap'){ ?>
+		} else if ( $chat_skin == 'Tap' ){ ?>
 			<div class="ht-chatbox-skin5 <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox-skin5{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin5{'. $lr2 .'left:auto;}.ht-chatbox-skin5 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox-skin5{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox-skin5{'. $lr2 .'left:auto;}.ht-chatbox-skin5 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin5{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin5{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
@@ -339,91 +887,92 @@ function horsetools_add_chat(){
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin5{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox-skin5{border-radius:'. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-chatbox-skin5 .ht-cpho svg path, .ht-chatbox-skin5 .ht-csms svg path, .ht-chatbox-skin5 .ht-cmes svg path, .ht-chatbox-skin5 .ht-ctel svg path, .ht-chatbox-skin5 .ht-czal svg path, .ht-chatbox-skin5 .ht-cwha svg path, .ht-chatbox-skin5 .ht-cvib svg path, .ht-chatbox-skin5 .ht-csky svg path, .ht-chatbox-skin5 .ht-cmai svg path, .ht-chatbox-skin5 .ht-cmap svg path,.ht-chatbox-skin5 .ht-ccus svg path{fill:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}	
 		// New CSS-variant strip skins (Dock/Pill/Glass/Tile/Ghost/Hexagon) reuse the skin1 layout with a modifier class.
-		} else if ( in_array( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '', array('Dock','Pill','Glass','Tile','Hexagon'), true ) ) {
-			$mod = 'ht-cbx-' . strtolower( $horsetools_options['chat-nut-skin'] );
+		} else if ( in_array( $chat_skin, array('Dock','Pill','Glass','Tile','Hexagon'), true ) ) {
+			$mod = 'ht-cbx-' . strtolower( $chat_skin );
 			?>
 			<div class="ht-chatbox-skin1 <?php echo esc_attr($mod) .' '. $chatmo; ?>" <?php echo $chat_mojs; ?>>
 				<?php echo horsetools_chat_mang(); ?>
 			</div>
 			<?php
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox-skin1{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox-skin1{'. $lr2 .'left:auto;}.ht-chatbox-skin1 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox-skin1{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox-skin1{'. $lr2 .'left:auto;}.ht-chatbox-skin1 a:hover span{left:auto;right:55px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox-skin1{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox-skin1{bottom:50%;}';
 			} else { $bot = NULL; }
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox-skin1 svg{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox-skin1 i, .ht-chatbox-skin1 svg{border-radius:'. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-chatbox-skin1 .ht-cco svg{background:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}
 		// Corner card — light popup with a header (reuses the Default open/close).
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Card' ) {
+		} else if ( $chat_skin == 'Card' ) {
 			$structIcon = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h6M21 12a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4.5-1.1L3 21l1.1-4.5A9.7 9.7 0 0 1 3 12a9 9 0 1 1 18 0Z"/></svg>';
+			$card_title = ( ! empty( $horsetools_options['chat-nut21'] ) && is_scalar( $horsetools_options['chat-nut21'] ) ) ? (string) $horsetools_options['chat-nut21'] : __( 'Contact us', 'horse-tools' );
 			?>
 			<div class="ht-chatbox ht-chatbox-card <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 			<div class="ht-chaton-full" id="ht-chaton2" style="display:none" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"></div>
 			<div class="ht-chaton ht-card-panel" id="ht-chaton" style="display:none">
-				<div class="ht-card-head"><span class="ht-card-t"><?php echo esc_html( !empty($horsetools_options['chat-nut21']) ? $horsetools_options['chat-nut21'] : __('Contact us', 'horse-tools') ); ?></span><span class="ht-card-s"><?php echo horsetools_chat_is_open() ? esc_html__('We reply quickly','horse-tools') : esc_html__('We are currently closed','horse-tools'); ?></span></div>
+				<div class="ht-card-head"><span class="ht-card-t"><?php echo esc_html( $card_title ); ?></span><span class="ht-card-s"><?php echo horsetools_chat_is_open() ? esc_html__('We reply quickly','horse-tools') : esc_html__('We are currently closed','horse-tools'); ?></span></div>
 				<div class="ht-chaton-scroll"><?php echo horsetools_chat_mang(); ?></div>
 			</div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $structIcon; ?></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $structIcon; ?></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';box-shadow:0 0 0 0px '. horsetools_css_color($horsetools_options['chat-nut-color']) .';}.ht-card-head{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox{bottom:50%;}';
 			} else { $bot = NULL; }
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox #chatona{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $cor . $lr1 . $mar . $bot . $ope .'</style>';
 			}
 		// Side tab — a sticky tab on the screen edge that opens a panel.
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Sidetab' ) {
+		} else if ( $chat_skin == 'Sidetab' ) {
 			$structIcon = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h6M21 12a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4.5-1.1L3 21l1.1-4.5A9.7 9.7 0 0 1 3 12a9 9 0 1 1 18 0Z"/></svg>';
-			$side = ( isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ) ? 'ht-sidetab-right' : 'ht-sidetab-left';
+			$side = ( $chat_mar == 'Right' ) ? 'ht-sidetab-right' : 'ht-sidetab-left';
 			?>
 			<div class="ht-chatbox ht-chatbox-sidetab <?php echo esc_attr($side).' '.$chatmo; ?>" <?php echo $chat_mojs; ?>>
 			<div class="ht-chaton-full" id="ht-chaton2" style="display:none" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"></div>
 			<div class="ht-chaton ht-sidetab-panel" id="ht-chaton" style="display:none">
 				<div class="ht-chaton-scroll"><?php echo horsetools_chat_mang(); ?></div>
 			</div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" class="ht-sidetab-btn" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $structIcon; ?><span><?php _e('Contact', 'horse-tools'); ?></span></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" class="ht-sidetab-btn" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $structIcon; ?><span><?php _e('Contact', 'horse-tools'); ?></span></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox-sidetab #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
 			if( $cor ){ echo '<style>'. $cor .'</style>'; }
 		// Speed-dial — a FAB that expands a strip of labelled channel pills.
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Speeddial' ) {
+		} else if ( $chat_skin == 'Speeddial' ) {
 			$bubbleIcon = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h6M21 12a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4.5-1.1L3 21l1.1-4.5A9.7 9.7 0 0 1 3 12a9 9 0 1 1 18 0Z"/></svg>';
 			?>
 			<div class="ht-chatbox ht-chatbox-speeddial <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 			<div class="ht-chaton-full" id="ht-chaton2" style="display:none" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"></div>
 			<div class="ht-chaton ht-speeddial-list" id="ht-chaton" style="display:none"><?php echo horsetools_chat_mang(); ?></div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';box-shadow:0 0 0 0px '. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
-			$bot = (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
+			$bot = ( null !== $chat_botv && $chat_botv < 300 ) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
+			if('' !== $chat_mar){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
 		// Avatar — a launcher that is an agent photo with an online dot.
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Avatar' ) {
-			$av = !empty($horsetools_options['chat-avatar']) ? esc_url($horsetools_options['chat-avatar']) : '';
+		} else if ( $chat_skin == 'Avatar' ) {
+			$av = (!empty($horsetools_options['chat-avatar']) && is_scalar($horsetools_options['chat-avatar'])) ? esc_url((string) $horsetools_options['chat-avatar']) : '';
 			?>
 			<div class="ht-chatbox ht-chatbox-avatar <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
 			<div class="ht-chaton-full" id="ht-chaton2" style="display:none" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"></div>
@@ -431,23 +980,23 @@ function horsetools_add_chat(){
 				<div class="ht-card-head"><span class="ht-card-t"><?php _e('Contact us', 'horse-tools'); ?></span><span class="ht-card-s"><?php echo horsetools_chat_is_open() ? esc_html__('We reply quickly','horse-tools') : esc_html__('We are currently closed','horse-tools'); ?></span></div>
 				<div class="ht-chaton-scroll"><?php echo horsetools_chat_mang(); ?></div>
 			</div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" class="ht-avatar-btn" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php if ($av) { echo '<img src="'. $av .'" alt="" />'; } else { echo '<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg>'; } ?><span class="ht-av-dot"></span></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" class="ht-avatar-btn" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php if ($av) { echo '<img src="'. $av .'" alt="" />'; } else { echo '<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg>'; } ?><span class="ht-av-dot"></span></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-card-head{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
-			$bot = (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
+			$bot = ( null !== $chat_botv && $chat_botv < 300 ) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
+			if('' !== $chat_mar){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
 		// Live-chat bubble — greeting + quick replies + channels.
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Livechat' ) {
+		} else if ( $chat_skin == 'Livechat' ) {
 			$bubbleIcon = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h6M21 12a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4.5-1.1L3 21l1.1-4.5A9.7 9.7 0 0 1 3 12a9 9 0 1 1 18 0Z"/></svg>';
-			$av = !empty($horsetools_options['chat-avatar']) ? esc_url($horsetools_options['chat-avatar']) : '';
-			$greet = !empty($horsetools_options['chat-greet']) ? esc_html($horsetools_options['chat-greet']) : esc_html__('Hi 👋 How can we help you?', 'horse-tools');
+			$av = (!empty($horsetools_options['chat-avatar']) && is_scalar($horsetools_options['chat-avatar'])) ? esc_url((string) $horsetools_options['chat-avatar']) : '';
+			$greet = (!empty($horsetools_options['chat-greet']) && is_scalar($horsetools_options['chat-greet'])) ? esc_html((string) $horsetools_options['chat-greet']) : esc_html__('Hi 👋 How can we help you?', 'horse-tools');
 			$quickchips = '';
-			if (!empty($horsetools_options['chat-quick'])) {
-				foreach (explode("\n", str_replace("\r", "", $horsetools_options['chat-quick'])) as $line) {
+			if (!empty($horsetools_options['chat-quick']) && is_scalar($horsetools_options['chat-quick'])) {
+				foreach (explode("\n", str_replace("\r", "", (string) $horsetools_options['chat-quick'])) as $line) {
 					$line = trim($line); if ($line === '') continue;
 					$parts = explode('|', $line, 2);
 					$qlabel = trim($parts[0]); $qurl = isset($parts[1]) ? trim($parts[1]) : '';
@@ -466,25 +1015,29 @@ function horsetools_add_chat(){
 					<div class="ht-lc-channels"><?php echo horsetools_chat_mang(); ?></div>
 				</div>
 			</div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}.ht-lc-head{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
-			$bot = (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
+			$bot = ( null !== $chat_botv && $chat_botv < 300 ) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
+			if('' !== $chat_mar){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
 		// Tabbed widget — Contact / Services / Hours in one card.
-		} else if ( ( isset($horsetools_options['chat-nut-skin']) ? $horsetools_options['chat-nut-skin'] : '' ) == 'Tabwidget' ) {
+		} else if ( $chat_skin == 'Tabwidget' ) {
 			$bubbleIcon = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h6M21 12a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4.5-1.1L3 21l1.1-4.5A9.7 9.7 0 0 1 3 12a9 9 0 1 1 18 0Z"/></svg>';
 			$svc = function_exists('horsetools_services_get') ? horsetools_services_get() : array('items'=>array());
 			$hasSvc = !empty($svc['items']);
-			$hours = !empty($horsetools_options['chat-hours']) ? $horsetools_options['chat-hours'] : '';
+			$hours = (!empty($horsetools_options['chat-hours']) && is_scalar($horsetools_options['chat-hours'])) ? (string) $horsetools_options['chat-hours'] : '';
 			$svcrows = '';
 			foreach ($svc['items'] as $si) {
-				$ico = !empty($si['img']) ? '<span class="ht-tw-ic" style="background-image:url('. esc_url($si['img']) .')"></span>' : '<span class="ht-tw-ic ht-tw-let">'. esc_html( function_exists('mb_substr') ? mb_strtoupper(mb_substr(trim((string)($si['title'] ?? '')),0,1)) : strtoupper(substr(trim((string)($si['title'] ?? '')),0,1)) ) .'</span>';
-				$svcrows .= '<a class="ht-tw-srv" href="'. esc_url($si['link'] ?? '#') .'" rel="nofollow">'. $ico .'<span>'. esc_html($si['title'] ?? '') .'</span></a>';
+				if ( ! is_array( $si ) ) { continue; }
+				$si_img   = ( ! empty( $si['img'] ) && is_scalar( $si['img'] ) ) ? (string) $si['img'] : '';
+				$si_title = ( isset( $si['title'] ) && is_scalar( $si['title'] ) ) ? (string) $si['title'] : '';
+				$si_link  = ( isset( $si['link'] ) && is_scalar( $si['link'] ) ) ? (string) $si['link'] : '#';
+				$ico = '' !== $si_img ? '<span class="ht-tw-ic" style="background-image:url('. esc_url($si_img) .')"></span>' : '<span class="ht-tw-ic ht-tw-let">'. esc_html( function_exists('mb_substr') ? mb_strtoupper(mb_substr(trim($si_title),0,1)) : strtoupper(substr(trim($si_title),0,1)) ) .'</span>';
+				$svcrows .= '<a class="ht-tw-srv" href="'. esc_url($si_link) .'" rel="nofollow">'. $ico .'<span>'. esc_html($si_title) .'</span></a>';
 			}
 			?>
 			<div class="ht-chatbox ht-chatbox-tabwidget <?php echo $chatmo; ?>" <?php echo $chat_mojs; ?>>
@@ -501,19 +1054,19 @@ function horsetools_add_chat(){
 					<?php if ($hours !== '') { echo '<div class="ht-tw-pane" data-tw="h"><div class="ht-tw-hours">'. nl2br(esc_html($hours)) .'</div></div>'; } ?>
 				</div>
 			</div>
-			<button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
+			<button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $bubbleIcon; ?></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}.ht-tw-tab.active{color:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';border-bottom-color:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
-			$bot = (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}' : NULL;
+			$bot = ( null !== $chat_botv && $chat_botv < 300 ) ? '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}' : NULL;
+			if('' !== $chat_mar){ echo '<style>'. $cor . $lr1 . $mar . $bot .'</style>'; }
 		// skin mac dinh chat
 		} else {
 			$defaultIcon = '<svg class="khacus" width="100%" height="100%" viewBox="0 0 70 70" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2"><g transform="matrix(0.136295,0,0,0.136295,0.0974349,0.0969444)"><path d="M278.669,172.38L278.674,172.38C312.199,172.38 339.785,199.966 339.785,233.491L339.785,233.5C339.833,237.752 343.345,241.225 347.597,241.225C351.85,241.225 355.362,237.752 355.41,233.5C355.391,191.41 320.759,156.781 278.669,156.767C278.64,156.767 278.61,156.766 278.581,156.766C274.298,156.766 270.775,160.29 270.775,164.573C270.775,168.855 274.298,172.379 278.581,172.379C278.61,172.379 278.64,172.378 278.669,172.378L278.669,172.38ZM266.876,222.358C266.847,222.358 266.817,222.359 266.788,222.359C262.505,222.359 258.982,218.835 258.982,214.553C258.982,210.27 262.505,206.747 266.788,206.747L266.898,206.747C288.884,206.747 306.976,224.839 306.976,246.825L306.976,246.837C306.928,251.089 303.416,254.562 299.164,254.562C294.911,254.562 291.399,251.089 291.351,246.837L291.351,246.828C291.351,233.404 280.305,222.358 266.881,222.358L266.876,222.358ZM317.7,415.5C293.023,411.142 268.671,399.821 247.415,386.838C222.827,371.802 199.86,353.06 179.488,332.682C159.116,312.304 140.366,289.352 125.33,264.741C112.358,243.488 101.007,219.129 96.673,194.465C95.632,188.948 95.946,183.259 97.588,177.89C99.333,172.575 102.325,167.755 106.314,163.833L138.862,131.294C142.014,128.163 147.179,128.163 150.331,131.294L208.8,189.751C211.925,192.909 211.925,198.07 208.8,201.228L177.726,232.311C173.173,236.832 172.57,244.062 176.311,249.275C188.332,265.886 201.703,281.477 216.289,295.889C230.692,310.481 246.283,323.851 262.9,335.861C268.104,339.611 275.337,339.011 279.852,334.454L310.952,303.374C312.465,301.853 314.527,301.001 316.672,301.01C318.825,301.006 320.893,301.857 322.421,303.374L380.883,361.834C384.008,364.991 384.008,370.151 380.883,373.308L348.334,405.85C340.428,414.045 328.876,417.684 317.7,415.5ZM278.669,111.691C274.388,111.691 270.865,108.168 270.865,103.887C270.865,99.607 274.388,96.084 278.669,96.084L278.676,96.084C354.056,96.084 416.084,158.112 416.084,233.492L416.084,233.5C416.084,237.786 412.557,241.313 408.271,241.313C403.985,241.313 400.458,237.786 400.458,233.5C400.463,166.683 345.486,111.697 278.669,111.691Z" style="fill:#fff"/></g></svg>';
-			if (isset($horsetools_options['chat-nut-ico'])) {
+			if (isset($horsetools_options['chat-nut-ico']) && is_scalar($horsetools_options['chat-nut-ico'])) {
 				switch ($horsetools_options['chat-nut-ico']) {
 					case 'Icon2':
 						$ico = '<svg class="khacus" width="100%" height="100%" viewBox="0 0 70 70" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2"><g transform="matrix(0.0851563,0,0,0.0851563,13.2,13.2)"><g><path d="M256,0C114.848,0 0,114.848 0,256L0,496C0,504.832 7.168,512 16,512L256,512C397.152,512 512,397.152 512,256C512,114.848 397.152,0 256,0ZM272,320L144,320C135.168,320 128,312.832 128,304C128,295.168 135.168,288 144,288L272,288C280.832,288 288,295.168 288,304C288,312.832 280.832,320 272,320ZM368,224L144,224C135.168,224 128,216.832 128,208C128,199.168 135.168,192 144,192L368,192C376.832,192 384,199.168 384,208C384,216.832 376.832,224 368,224Z" style="fill:#fff;fill-rule:nonzero"/></g></g></svg>';
@@ -541,16 +1094,16 @@ function horsetools_add_chat(){
 				<?php echo horsetools_chat_mang(); ?>
 				</div>
 			</div>
-			  <button title="<?php _e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $ico; ?></button>
+			  <button type="button" title="<?php esc_attr_e('Contact', 'horse-tools'); ?>" id="chatona" onclick="htnone(event, 'ht-chaton');htnone(event, 'ht-chaton2');"><?php echo $ico; ?></button>
 			</div>
 			<?php
 			$cor = !empty($horsetools_options['chat-nut-color']) ? '.ht-chatbox #chatona{background:'. horsetools_css_color($horsetools_options['chat-nut-color']) .';box-shadow: 0 0 0 0px '. horsetools_css_color($horsetools_options['chat-nut-color']) .';}' : NULL;
-			$lr1 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
-			$lr2 = !empty($horsetools_options['chat-nut-lr']) && isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
-			$mar = isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}.ht-chaton::after{right:0;left:auto;margin-right:10px;}.chathi{transform:translateX(350%);}' : NULL;
-			if(!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] < 300 ){
+			$lr1 = !empty($horsetools_options['chat-nut-lr']) && '' !== $chat_mar && $chat_mar != 'Right' ? '.ht-chatbox{left:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;}' : NULL;
+			$lr2 = !empty($horsetools_options['chat-nut-lr']) && $chat_mar == 'Right' ? 'right:'. horsetools_css_number($horsetools_options['chat-nut-lr']) .'px;' : NULL;
+			$mar = $chat_mar == 'Right' ? '.ht-chatbox{'. $lr2 .'left:auto;text-align:right;}.ht-chaton::after{right:0;left:auto;margin-right:10px;}.chathi{transform:translateX(350%);}' : NULL;
+			if( null !== $chat_botv && $chat_botv < 300 ){
 				$bot = '.ht-chatbox{bottom:'. horsetools_css_number($horsetools_options['chat-nut-bot']) .'px;}';
-			} elseif (!empty($horsetools_options['chat-nut-bot']) && $horsetools_options['chat-nut-bot'] >= 300 ){
+			} elseif ( null !== $chat_botv && $chat_botv >= 300 ){
 				$bot = '.ht-chatbox{bottom:50%;}';
 			} else { 
 				$bot = NULL; 
@@ -558,24 +1111,25 @@ function horsetools_add_chat(){
 			$ope = !empty($horsetools_options['chat-nut-op']) ? '.ht-chatbox #chatona{opacity:'. horsetools_css_number($horsetools_options['chat-nut-op']) .';}' : NULL;
 			$radi = !empty($horsetools_options['chat-nut-rus']) ? '.ht-chatbox #chatona, .ht-chaton svg{border-radius:'. horsetools_css_number($horsetools_options['chat-nut-rus']) .'px;}' : NULL;
 			$ico = !empty($horsetools_options['chat-ico-color']) ? '.ht-cco svg{background:'. horsetools_css_color($horsetools_options['chat-ico-color']) . ' !important;}' : NULL;
-			if(!empty($horsetools_options['chat-nut-mar'])){
+			if('' !== $chat_mar){
 			echo '<style>'. $cor . $lr1 . $mar . $bot . $ope . $radi . $ico .'</style>';
 			}
 		}
 		// Greeting bubble — an attention popup near the chat button.
-		if ( isset($horsetools_options['chat-bubble']) && !empty($horsetools_options['chat-bubble-text']) ) {
-			$gside = ( isset($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ) ? 'ht-greet-right' : 'ht-greet-left';
-			$gdelay = isset($horsetools_options['chat-bubble-delay']) ? (int) $horsetools_options['chat-bubble-delay'] : 3;
-			echo '<div class="ht-greet-bubble '. esc_attr($gside) .'" id="ht-greet" data-delay="'. esc_attr(max(0,$gdelay)) .'" style="display:none"><button type="button" class="ht-greet-x" aria-label="'. esc_attr__('Close','horse-tools') .'">&#215;</button><p>'. esc_html($horsetools_options['chat-bubble-text']) .'</p></div>';
+		if ( isset($horsetools_options['chat-bubble']) && !empty($horsetools_options['chat-bubble-text']) && is_scalar($horsetools_options['chat-bubble-text']) ) {
+			$gside = ( isset($horsetools_options['chat-nut-mar']) && is_scalar($horsetools_options['chat-nut-mar']) && $horsetools_options['chat-nut-mar'] == 'Right' ) ? 'ht-greet-right' : 'ht-greet-left';
+			$gdelay = ( isset($horsetools_options['chat-bubble-delay']) && is_scalar($horsetools_options['chat-bubble-delay']) ) ? (int) $horsetools_options['chat-bubble-delay'] : 3;
+			echo '<div class="ht-greet-bubble '. esc_attr($gside) .'" id="ht-greet" data-delay="'. esc_attr(max(0,$gdelay)) .'" style="display:none"><button type="button" class="ht-greet-x" aria-label="'. esc_attr__('Close','horse-tools') .'">&#215;</button><p>'. esc_html((string) $horsetools_options['chat-bubble-text']) .'</p></div>';
 		}
 	}
 	// chat navi
-	$pages_list = explode("\n", str_replace("\r", "",  $horsetools_options['chat-nav-hi'] ?? ''));
+	$nav_hi_raw = ( isset($horsetools_options['chat-nav-hi']) && is_scalar($horsetools_options['chat-nav-hi']) ) ? (string) $horsetools_options['chat-nav-hi'] : '';
+	$pages_list = explode("\n", str_replace("\r", "", $nav_hi_raw));
 	$nav_svg_no = '<svg width="100%" height="100%" viewBox="0 0 70 70" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;"><path d="M58.072,42.504l-23.072,11.534l-23.072,-11.534l0,-26.542l23.076,11.544l23.068,-11.544l-0,26.542Zm-41.55,-18.962l-0.048,16.612l18.495,8.227l15.797,-7.427l-34.244,-17.412Zm18.482,3.964l22.995,11.445l-18.732,-13.578l-4.263,2.133Z" style="fill:#fff;"/></svg>';
 	$nav_tit_no =  __('Demo', 'horse-tools');
 	if(isset($horsetools_options['chat-nav1']) && !is_page($pages_list)){
 			$navi_mojs = isset($horsetools_options['chat-nav-js']) ? 'id="navi-mojs"' : null;
-			$nav04_id = $horsetools_options['chat-nav04'] ?? '';
+			$nav04_id = ( isset($horsetools_options['chat-nav04']) && is_scalar($horsetools_options['chat-nav04']) ) ? (string) $horsetools_options['chat-nav04'] : '';
 			if (strpos($nav04_id, '#') === 0) {
 				$id_nav04 = 'id="' . esc_attr(substr($nav04_id, 1)) . '"';
 			} elseif (strpos($nav04_id, '.') === 0) {
@@ -583,14 +1137,16 @@ function horsetools_add_chat(){
 			} else {
 				$id_nav04 = null;
 			}
-		// Intentionally raw: custom inline SVG icon, allow-listed in inc/sanitize.php (manage_options only).
-		$nav0_svg = !empty($horsetools_options['chat-nav01']) ? '<i>'. $horsetools_options['chat-nav01'] .'</i>' : '<i>'. $nav_svg_no .'</i>';
-		$nav0_tit = !empty($horsetools_options['chat-nav02']) ? esc_html($horsetools_options['chat-nav02']) : $nav_tit_no;
-		$nav0_link = !empty($horsetools_options['chat-nav03']) ? $id_nav04 .' title="'. $nav0_tit .'" href="'. esc_url($horsetools_options['chat-nav03']) .'"' : 'title="'. $nav0_tit .'" onclick="htnone(event, \'ht-navi-chaton\');"';
+		$clean_nav0 = (!empty($horsetools_options['chat-nav01']) && is_scalar($horsetools_options['chat-nav01'])) ? horsetools_chat_sanitize_svg($horsetools_options['chat-nav01']) : '';
+		$nav0_svg = '' !== $clean_nav0 ? '<i>'. $clean_nav0 .'</i>' : '<i>'. $nav_svg_no .'</i>';
+		$nav0_raw_tit = (!empty($horsetools_options['chat-nav02']) && is_scalar($horsetools_options['chat-nav02'])) ? (string) $horsetools_options['chat-nav02'] : $nav_tit_no;
+		$nav0_tit = esc_html($nav0_raw_tit);
+		$nav0_attr_tit = esc_attr($nav0_raw_tit);
+		$nav0_link = (!empty($horsetools_options['chat-nav03']) && is_scalar($horsetools_options['chat-nav03'])) ? $id_nav04 .' title="'. $nav0_attr_tit .'" href="'. esc_url((string) $horsetools_options['chat-nav03']) .'"' : 'title="'. $nav0_attr_tit .'" onclick="htnone(event, \'ht-navi-chaton\');"';
 		
 		$nav0 = !empty($horsetools_options['chat-nav01']) ? '<a rel="nofollow" '. $nav0_link .'>'. $nav0_svg .'<span class="ht-navi-span">'. $nav0_tit .'</span></a>' : '<a>'. $nav_svg_no .'<span class="ht-navi-span">'. $nav_tit_no .'</span></a>';
 			
-			$nav41_id = $horsetools_options['chat-nav41'] ?? '';
+			$nav41_id = ( isset( $horsetools_options['chat-nav41'] ) && is_scalar( $horsetools_options['chat-nav41'] ) ) ? (string) $horsetools_options['chat-nav41'] : '';
 			if (strpos($nav41_id, '#') === 0) {
 				$id_nav41 = 'id="' . esc_attr(substr($nav41_id, 1)) . '"';
 			} elseif (strpos($nav41_id, '.') === 0) {
@@ -600,7 +1156,7 @@ function horsetools_add_chat(){
 			}
 		$nav1 = horsetools_navi_button( $horsetools_options, 1, $id_nav41, $nav_svg_no, $nav_tit_no );
 			
-			$nav42_id = $horsetools_options['chat-nav42'] ?? '';
+			$nav42_id = ( isset( $horsetools_options['chat-nav42'] ) && is_scalar( $horsetools_options['chat-nav42'] ) ) ? (string) $horsetools_options['chat-nav42'] : '';
 			if (strpos($nav42_id, '#') === 0) {
 				$id_nav42 = 'id="' . esc_attr(substr($nav42_id, 1)) . '"';
 			} elseif (strpos($nav42_id, '.') === 0) {
@@ -611,7 +1167,7 @@ function horsetools_add_chat(){
 		
 		$nav2 = horsetools_navi_button( $horsetools_options, 2, $id_nav42, $nav_svg_no, $nav_tit_no );
 			
-			$nav43_id = $horsetools_options['chat-nav43'] ?? '';
+			$nav43_id = ( isset( $horsetools_options['chat-nav43'] ) && is_scalar( $horsetools_options['chat-nav43'] ) ) ? (string) $horsetools_options['chat-nav43'] : '';
 			if (strpos($nav43_id, '#') === 0) {
 				$id_nav43 = 'id="' . esc_attr(substr($nav43_id, 1)) . '"';
 			} elseif (strpos($nav43_id, '.') === 0) {
@@ -622,7 +1178,7 @@ function horsetools_add_chat(){
 			
 		$nav3 = horsetools_navi_button( $horsetools_options, 3, $id_nav43, $nav_svg_no, $nav_tit_no );
 			
-			$nav44_id = $horsetools_options['chat-nav44'] ?? '';
+			$nav44_id = ( isset( $horsetools_options['chat-nav44'] ) && is_scalar( $horsetools_options['chat-nav44'] ) ) ? (string) $horsetools_options['chat-nav44'] : '';
 			if (strpos($nav44_id, '#') === 0) {
 				$id_nav44 = 'id="' . esc_attr(substr($nav44_id, 1)) . '"';
 			} elseif (strpos($nav44_id, '.') === 0) {
@@ -636,20 +1192,21 @@ function horsetools_add_chat(){
 	// chat navi skin
 		$momo1 = '';
 		$momo2 = '';
-	if (isset($horsetools_options['chat-nav-skin']) && $horsetools_options['chat-nav-skin'] == 'Simple'){
+	$nav_skin = ( isset( $horsetools_options['chat-nav-skin'] ) && is_scalar( $horsetools_options['chat-nav-skin'] ) ) ? (string) $horsetools_options['chat-nav-skin'] : '';
+	if ( $nav_skin == 'Simple' ) {
 		$navclass1 = 'navi-skin2'; $navclass2 = 'navi-chat-skin2'; $navclass3 = 'ht-navi-cen1';
 		$navicon = $nav0;
-	} else if (isset($horsetools_options['chat-nav-skin']) && $horsetools_options['chat-nav-skin'] == 'Docky'){
+	} else if ( $nav_skin == 'Docky' ) {
 		$navclass1 = 'navi-skin3'; $navclass2 = 'navi-chat-skin3'; $navclass3 = 'ht-navi-cen2';
 		$navicon = $nav0;
-	} else if (isset($horsetools_options['chat-nav-skin']) && $horsetools_options['chat-nav-skin'] == 'Momo'){
+	} else if ( $nav_skin == 'Momo' ) {
 		$navclass1 = 'navi-skin1'; $navclass2 = 'navi-chat-skin1'; $navclass3 = 'ht-navi-cen-momo';
 		$navicon = '<div class="ht-navi-cen-but ht-navi-cen-but-momo"><a rel="nofollow" '. $nav0_link .'>'. $nav0_svg .'<br><span class="ht-navi-cen-span">'. $nav0_tit .'</span></a></div>';
 		$momo1 = '<div class="ht-menu-border"></div>';
 		$momo2 = '<div class="ht-svg-container"><svg viewBox="0 0 202.9 45.5"><clipPath id="menu" clipPathUnits="objectBoundingBox" transform="scale(0.0049285362247413 0.021978021978022)"><path d="M6.7,45.5c5.7,0.1,14.1-0.4,23.3-4c5.7-2.3,9.9-5,18.1-10.5c10.7-7.1,11.8-9.2,20.6-14.3c5-2.9,9.2-5.2,15.2-7
 			  c7.1-2.1,13.3-2.3,17.6-2.1c4.2-0.2,10.5,0.1,17.6,2.1c6.1,1.8,10.2,4.1,15.2,7c8.8,5,9.9,7.1,20.6,14.3c8.3,5.5,12.4,8.2,18.1,10.5
 			  c9.2,3.6,17.6,4.2,23.3,4H6.7z"/></clipPath></svg></div>';
-	} else if (isset($horsetools_options['chat-nav-skin']) && $horsetools_options['chat-nav-skin'] == 'Lom'){
+	} else if ( $nav_skin == 'Lom' ) {
 		$navclass1 = 'navi-skin5'; $navclass2 = 'navi-chat-skin5'; $navclass3 = 'ht-navi-cen-momo';
 		$navicon = '<div class="ht-navi-cen-but ht-navi-cen-but-momo"><a rel="nofollow" '. $nav0_link .'>'. $nav0_svg .'<br><span class="ht-navi-cen-span">'. $nav0_tit .'</span></a></div>';
 		$momo1 = '<div class="ht-menu-lom"><svg viewBox="0.522 -3.239 382.374 73.076" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><filter id="filter0_d_4583_1173" x="0" y="26" width="100%" height="100%" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/><feOffset/><feGaussianBlur stdDeviation="2"/><feComposite in2="hardAlpha" operator="out"/><feColorMatrix type="matrix" values="0 0 0 0 0.65098 0 0 0 0 0.65098 0 0 0 0 0.65098 0 0 0 0.3 0"/><feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_4583_1173"/><feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_4583_1173" result="shape"/></filter></defs><g filter="url(#filter0_d_4583_1173)" transform="matrix(1.020337, 0, 0, 1, -3.528967, -29.670489)" style=""><path d="M243.18 30C232.48 30 222.82 35.91 217.41 45.14C212.2 54.03 202.55 60 191.5 60C180.45 60 170.8 54.03 165.6 45.14C160.19 35.91 150.53 30 139.82 30H4V100H379V30H243.18Z" fill="white"/></g></svg></div>';
@@ -665,11 +1222,11 @@ function horsetools_add_chat(){
 			</div>
 		</div>
 	<?php } 
-	$horsebb1 = $horsetools_options['chat-nav04'] ?? '';
-	$horsebb2 = $horsetools_options['chat-nav41'] ?? '';
-	$horsebb3 = $horsetools_options['chat-nav42'] ?? '';
-	$horsebb4 = $horsetools_options['chat-nav43'] ?? '';
-	$horsebb5 = $horsetools_options['chat-nav44'] ?? '';
+	$horsebb1 = ( isset( $horsetools_options['chat-nav04'] ) && is_scalar( $horsetools_options['chat-nav04'] ) ) ? (string) $horsetools_options['chat-nav04'] : '';
+	$horsebb2 = ( isset( $horsetools_options['chat-nav41'] ) && is_scalar( $horsetools_options['chat-nav41'] ) ) ? (string) $horsetools_options['chat-nav41'] : '';
+	$horsebb3 = ( isset( $horsetools_options['chat-nav42'] ) && is_scalar( $horsetools_options['chat-nav42'] ) ) ? (string) $horsetools_options['chat-nav42'] : '';
+	$horsebb4 = ( isset( $horsetools_options['chat-nav43'] ) && is_scalar( $horsetools_options['chat-nav43'] ) ) ? (string) $horsetools_options['chat-nav43'] : '';
+	$horsebb5 = ( isset( $horsetools_options['chat-nav44'] ) && is_scalar( $horsetools_options['chat-nav44'] ) ) ? (string) $horsetools_options['chat-nav44'] : '';
 	if ($horsebb1 == '#horsenavi' || $horsebb2 == '#horsenavi' || $horsebb3 == '#horsenavi' || $horsebb4 == '#horsenavi' || $horsebb5 == '#horsenavi') { ?>
 	<div class="ht-navi-me ht-navi-chaton <?php echo $navclass2; ?>" id="ht-navi-menu" style="display:none">
 		<?php 
@@ -680,7 +1237,7 @@ function horsetools_add_chat(){
 		 'items_wrap'      => '%3$s',
 		 'depth'           => 0,
 		 );
-		 echo strip_tags(wp_nav_menu( $menuParameters ), '<a><i>' ); 
+		 echo strip_tags( (string) wp_nav_menu( $menuParameters ), '<a><i>' ); 
 		 ?>
 	</div>
 	<?php } ?>

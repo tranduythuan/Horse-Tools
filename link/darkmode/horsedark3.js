@@ -1,10 +1,13 @@
 document.addEventListener("DOMContentLoaded", function() {
+    function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
     const darkModeToggles = document.querySelectorAll('[id^="ht-darkmode-switch-"]');
-	if (!darkModeToggles) return;
+	if (!darkModeToggles || !darkModeToggles.length) return;
     darkModeToggles.forEach(function(darkModeToggle) {
         const uniqueId = darkModeToggle.id;
         const checkbox = document.getElementById(uniqueId);
-        if (localStorage.getItem('darkmode') === 'enabled') {
+        if (!checkbox) return;
+        if (safeGet('darkmode') === 'enabled') {
             DarkReader.enable({
                 brightness: 90,
                 contrast: 105,
@@ -21,10 +24,10 @@ document.addEventListener("DOMContentLoaded", function() {
                     contrast: 105,
                     sepia: 15
                 });
-                localStorage.setItem('darkmode', 'enabled');
+                safeSet('darkmode', 'enabled');
             } else {
                 DarkReader.disable();
-                localStorage.setItem('darkmode', 'disabled');
+                safeSet('darkmode', 'disabled');
             }
         });
     });

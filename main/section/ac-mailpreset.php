@@ -178,26 +178,31 @@ document.addEventListener('DOMContentLoaded', function () {
 			if (p.user) { setVal('mail-gsmtp13', p.user); }
 		}
 
+		var escHtml = function (s) {
+			return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+				return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+			});
+		};
 		var enc = p.enc === 'ssl' ? 'SSL' : (p.enc === 'tls' ? 'STARTTLS' : '—');
 		var html = '<p class="ht-note"><i class="ti ti-check"></i> '
-			+ TXT.fills.replace('%host%', '<code>' + p.host + '</code>')
-			           .replace('%port%', '<code>' + p.port + '</code>')
-			           .replace('%enc%', enc) + '</p>';
+			+ escHtml(TXT.fills).replace('%host%', '<code>' + escHtml(p.host) + '</code>')
+			           .replace('%port%', '<code>' + escHtml(p.port) + '</code>')
+			           .replace('%enc%', escHtml(enc)) + '</p>';
 
 		if (p.user) {
 			html += '<p class="ht-note ht-note-red"><i class="ti ti-alert-triangle"></i> '
-				+ TXT.userFix.replace('%user%', '<code>' + p.user + '</code>') + '</p>';
+				+ escHtml(TXT.userFix).replace('%user%', '<code>' + escHtml(p.user) + '</code>') + '</p>';
 		}
 		html += '<p class="ht-note"><i class="ti ti-key"></i> '
-			+ TXT.secret.replace('%secret%', '<strong>' + p.secret + '</strong>');
-		if (p.where) {
-			html += ' <a href="' + p.where + '" target="_blank" rel="noopener nofollow">' + TXT.getIt + ' &rarr;</a>';
+			+ escHtml(TXT.secret).replace('%secret%', '<strong>' + escHtml(p.secret) + '</strong>');
+		if (p.where && /^https?:\/\//i.test(String(p.where))) {
+			html += ' <a href="' + escHtml(p.where) + '" target="_blank" rel="noopener nofollow">' + escHtml(TXT.getIt) + ' &rarr;</a>';
 		}
 		html += '</p>';
 
-		if (p.from === 'user')     { html += '<p class="ht-note"><i class="ti ti-at"></i> ' + TXT.fromUser + '</p>'; }
-		if (p.from === 'verified') { html += '<p class="ht-note"><i class="ti ti-at"></i> ' + TXT.fromVer + '</p>'; }
-		if (p.note)                { html += '<p class="ht-note"><i class="ti ti-bulb"></i> ' + p.note + '</p>'; }
+		if (p.from === 'user')     { html += '<p class="ht-note"><i class="ti ti-at"></i> ' + escHtml(TXT.fromUser) + '</p>'; }
+		if (p.from === 'verified') { html += '<p class="ht-note"><i class="ti ti-at"></i> ' + escHtml(TXT.fromVer) + '</p>'; }
+		if (p.note)                { html += '<p class="ht-note"><i class="ti ti-bulb"></i> ' + escHtml(p.note) + '</p>'; }
 
 		help.innerHTML = html;
 	};

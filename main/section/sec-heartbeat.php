@@ -42,7 +42,7 @@ horsetools_toggle(
 			14 => __( 'Every two weeks', 'horse-tools' ),
 			30 => __( 'Every month', 'horse-tools' ),
 		);
-		$current = isset( $horsetools_options['watch-hb-days'] ) ? (int) $horsetools_options['watch-hb-days'] : 7;
+		$current = ( isset( $horsetools_options['watch-hb-days'] ) && is_scalar( $horsetools_options['watch-hb-days'] ) ) ? (int) $horsetools_options['watch-hb-days'] : 7;
 		foreach ( $choices as $days => $label ) {
 			printf(
 				'<option value="%d" %s>%s</option>',
@@ -60,10 +60,11 @@ horsetools_toggle(
 </p>
 
 <p class="ht-field" data-ht-parent="<?php echo esc_attr( horsetools_field_id( 'main', 'watch-hb' ) ); ?>">
+	<label class="ht-field-label" for="ht-watch-tg"><?php esc_html_e( 'Telegram chat ID for security messages (optional)', 'horse-tools' ); ?></label>
 	<input class="ht-input-big" id="ht-watch-tg" type="text"
 		name="horsetools_settings[watch-tg]"
 		placeholder="<?php esc_attr_e( 'Telegram chat ID for security messages (optional)', 'horse-tools' ); ?>"
-		value="<?php echo isset( $horsetools_options['watch-tg'] ) ? esc_attr( $horsetools_options['watch-tg'] ) : ''; ?>" />
+		value="<?php echo ( isset( $horsetools_options['watch-tg'] ) && is_scalar( $horsetools_options['watch-tg'] ) ) ? esc_attr( (string) $horsetools_options['watch-tg'] ) : ''; ?>" />
 </p>
 <p class="ht-note" data-ht-parent="<?php echo esc_attr( horsetools_field_id( 'main', 'watch-hb' ) ); ?>">
 	<i class="ti ti-bulb"></i>
@@ -99,10 +100,13 @@ horsetools_toggle(
 		?>
 		<?php if ( $hb_state['ok'] ) : ?>
 			<?php
+			$due_fmt = function_exists( 'wp_date' )
+				? wp_date( get_option( 'date_format' ), $hb_state['due'] )
+				: date_i18n( get_option( 'date_format' ), $hb_state['due'] );
 			printf(
 				/* translators: %s: date. */
 				' ' . esc_html__( 'Next one due %s.', 'horse-tools' ),
-				esc_html( date_i18n( get_option( 'date_format' ), $hb_state['due'] ) )
+				esc_html( $due_fmt )
 			);
 			?>
 			<br><?php esc_html_e( 'The site handed it over successfully. That is not the same as it arriving — if the numbers you receive skip, the channel is dropping them.', 'horse-tools' ); ?>
@@ -120,6 +124,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	var b = document.getElementById('ht-hb-test');
 	var out = document.getElementById('ht-hb-test-out');
 	if (!b || !out) { return; }
+	var errFallback = <?php echo wp_json_encode( __( 'The request itself failed.', 'horse-tools' ) ); ?>;
 	b.addEventListener('click', function () {
 		b.disabled = true;
 		out.textContent = <?php echo wp_json_encode( __( 'Sending…', 'horse-tools' ) ); ?>;
@@ -127,14 +132,15 @@ document.addEventListener('DOMContentLoaded', function () {
 		fetch(ajaxurl, {method:'POST', credentials:'same-origin',
 			headers:{'Content-Type':'application/x-www-form-urlencoded'},
 			body:'action=horsetools_hb_test&nonce=' + encodeURIComponent(b.dataset.nonce)})
-		.then(function (r) { return r.json(); })
-		.then(function (j) {
-			out.textContent = (j && j.data && j.data.message) ? j.data.message : '';
-			out.style.color = (j && j.success) ? '#2e9e5b' : '#c0392b';
+		.then(function (r) { return r.text().then(function (t) { try { return {ok: r.ok, json: JSON.parse(t)}; } catch (e) { return {ok: false, json: null}; } }); })
+		.then(function (p) {
+			var j = p.json;
+			out.textContent = (j && j.data && j.data.message) ? j.data.message : errFallback;
+			out.style.color = (p.ok && j && j.success) ? '#2e9e5b' : '#c0392b';
 			b.disabled = false;
 		})
 		.catch(function () {
-			out.textContent = <?php echo wp_json_encode( __( 'The request itself failed.', 'horse-tools' ) ); ?>;
+			out.textContent = errFallback;
 			out.style.color = '#c0392b';
 			b.disabled = false;
 		});

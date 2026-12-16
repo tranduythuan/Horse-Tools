@@ -40,7 +40,7 @@ function horsetools_mail_config_mark() {
 	global $horsetools_options;
 	$o    = is_array( $horsetools_options ) ? $horsetools_options : array();
 	$grab = function ( $key ) use ( $o ) {
-		return isset( $o[ $key ] ) ? (string) $o[ $key ] : '';
+		return ( isset( $o[ $key ] ) && is_scalar( $o[ $key ] ) ) ? (string) $o[ $key ] : '';
 	};
 	$parts = array(
 		'on'   => empty( $o['mail-gsmtp1'] ) ? '0' : '1',
@@ -63,8 +63,8 @@ function horsetools_mail_config_mark() {
 function horsetools_mail_proof() {
 	$p = get_option( HORSETOOLS_MAIL_PROOF, array() );
 	$p = is_array( $p ) ? $p : array();
-	$state = isset( $p['state'] ) ? (string) $p['state'] : 'none';
-	$mark  = isset( $p['mark'] ) ? (string) $p['mark'] : '';
+	$state = ( isset( $p['state'] ) && is_scalar( $p['state'] ) ) ? (string) $p['state'] : 'none';
+	$mark  = ( isset( $p['mark'] ) && is_scalar( $p['mark'] ) ) ? (string) $p['mark'] : '';
 	return array(
 		'state' => in_array( $state, array( 'sent', 'inbox', 'spam', 'missing' ), true ) ? $state : 'none',
 		'when'  => isset( $p['when'] ) ? (int) $p['when'] : 0,
@@ -200,11 +200,13 @@ function horsetools_mail_proof_row() {
 add_action( 'wp_ajax_horsetools_mail_test', 'horsetools_mail_test_ajax' );
 function horsetools_mail_test_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_mail', 'nonce' );
+	if ( false === check_ajax_referer( 'horsetools_mail', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Security check failed.', 'horse-tools' ) ), 403 );
+	}
 
-	$to = isset( $_POST['to'] ) ? sanitize_email( wp_unslash( $_POST['to'] ) ) : '';
+	$to = ( isset( $_POST['to'] ) && is_string( $_POST['to'] ) ) ? sanitize_email( wp_unslash( $_POST['to'] ) ) : '';
 	if ( '' === $to ) {
 		$to = (string) get_option( 'admin_email' );
 	}
@@ -223,10 +225,12 @@ function horsetools_mail_test_ajax() {
 add_action( 'wp_ajax_horsetools_mail_answer', 'horsetools_mail_answer_ajax' );
 function horsetools_mail_answer_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_mail', 'nonce' );
-	$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : '';
+	if ( false === check_ajax_referer( 'horsetools_mail', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Security check failed.', 'horse-tools' ) ), 403 );
+	}
+	$state = ( isset( $_POST['state'] ) && is_string( $_POST['state'] ) ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : '';
 	if ( ! horsetools_mail_proof_answer( $state ) ) {
 		wp_send_json_error();
 	}
@@ -236,9 +240,11 @@ function horsetools_mail_answer_ajax() {
 add_action( 'wp_ajax_horsetools_mail_recheck', 'horsetools_mail_recheck_ajax' );
 function horsetools_mail_recheck_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
+		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_mail', 'nonce' );
+	if ( false === check_ajax_referer( 'horsetools_mail', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Security check failed.', 'horse-tools' ) ), 403 );
+	}
 	horsetools_mail_dns_flush();
 	wp_send_json_success();
 }

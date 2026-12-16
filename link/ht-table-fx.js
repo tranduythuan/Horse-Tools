@@ -386,11 +386,18 @@
 			try { document.execCommand( 'copy' ); done(); } catch ( e ) {}
 			ta.remove();
 		}
+		function csvCell( c ) {
+			var s = String( c == null ? '' : c );
+			if ( /^[ \t\r\n]*[=+\-@]|^[\t\r]/.test( s ) ) {
+				s = "'" + s;
+			}
+			return '"' + s.replace( /"/g, '""' ) + '"';
+		}
 		function csvOut() {
 			var csv = matrix().map( function ( r ) {
-				return r.map( function ( c ) { return '"' + String( c ).replace( /"/g, '""' ) + '"'; } ).join( ',' );
+				return r.map( csvCell ).join( ',' );
 			} ).join( '\r\n' );
-			var blob = new Blob( [ '﻿' + csv ], { type: 'text/csv;charset=utf-8' } );
+			var blob = new Blob( [ '\uFEFF' + csv ], { type: 'text/csv;charset=utf-8' } );
 			var a = document.createElement( 'a' );
 			a.href = URL.createObjectURL( blob );
 			a.download = 'table.csv';

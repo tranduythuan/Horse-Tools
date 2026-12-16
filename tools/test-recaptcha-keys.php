@@ -39,10 +39,13 @@ if ( ! preg_match( '/\nfunction horsetools_recaptcha_verdict\(.*?\n\}\n/s', $src
 	fwrite( STDERR, "Không tìm thấy horsetools_recaptcha_verdict() trong inc/goo.php\n" );
 	exit( 2 );
 }
-$tmp = sys_get_temp_dir() . '/ht_verdict_' . getmypid() . '.php';
+$tmp = sys_get_temp_dir() . '/ht_verdict_' . getmypid() . '_' . bin2hex( random_bytes( 4 ) ) . '.php';
 file_put_contents( $tmp, "<?php\n" . $m[0] );
-require $tmp;
-unlink( $tmp );
+try {
+	require $tmp;
+} finally {
+	@unlink( $tmp );
+}
 
 echo "\n1. Khoá v2 nằm trong ô v3 — đúng lỗi của site trong video\n";
 $v = horsetools_recaptcha_verdict( 'V3', 400, array( 'invalid-input-response' ), true );
@@ -103,10 +106,13 @@ if ( ! preg_match( '/\n\tfunction horsetools_defer_blocked_handles\(\).*?\n\t\}\
 	fwrite( STDERR, "Không tìm thấy horsetools_defer_blocked_handles() trong inc/speed.php\n" );
 	exit( 2 );
 }
-$tmp = sys_get_temp_dir() . '/ht_defer_' . getmypid() . '.php';
+$tmp = sys_get_temp_dir() . '/ht_defer_' . getmypid() . '_' . bin2hex( random_bytes( 4 ) ) . '.php';
 file_put_contents( $tmp, "<?php\n" . $m[0] );
-require $tmp;
-unlink( $tmp );
+try {
+	require $tmp;
+} finally {
+	@unlink( $tmp );
+}
 
 // Đồ hình copy nguyên từ trang đăng nhập của site đó.
 $s = new HT_FakeScripts();

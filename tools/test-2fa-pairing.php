@@ -33,10 +33,13 @@ function ht_extract_function( $file, $name ) {
 	exit( 1 );
 }
 
-$tmp = __DIR__ . '/_extracted-tg-match.php';
+$tmp = sys_get_temp_dir() . '/ht-extracted-tg-match-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) ) . '.php';
 file_put_contents( $tmp, "<?php\n" . ht_extract_function( dirname( __DIR__ ) . '/inc/2fa.php', 'horsetools_2fa_tg_match_chat' ) . "\n" );
-require $tmp;
-unlink( $tmp );
+try {
+	require $tmp;
+} finally {
+	@unlink( $tmp );
+}
 
 $pass = 0;
 $fail = 0;

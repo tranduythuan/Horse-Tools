@@ -22,6 +22,22 @@ define( 'MINUTE_IN_SECONDS', 60 );
 
 $GLOBALS['root'] = sys_get_temp_dir() . '/ht-anchor-test-' . bin2hex( random_bytes( 4 ) );
 mkdir( $GLOBALS['root'] . '/wp-content', 0777, true );
+register_shutdown_function(
+	function () {
+		$root = $GLOBALS['root'];
+		if ( ! is_dir( $root ) ) {
+			return;
+		}
+		$it = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $it as $item ) {
+			$item->isDir() ? @rmdir( $item->getPathname() ) : @unlink( $item->getPathname() );
+		}
+		@rmdir( $root );
+	}
+);
 define( 'WP_CONTENT_DIR', $GLOBALS['root'] . '/wp-content' );
 
 function __( $s, $d = '' ) { return $s; }

@@ -55,16 +55,40 @@ function horsetools_services_modes() {
 function horsetools_services_get() {
 	$s = get_option( 'horsetools_services', array() );
 	$s = is_array( $s ) ? $s : array();
+	$themes        = horsetools_services_themes();
+	$raw_title     = ( isset( $s['title'] ) && is_scalar( $s['title'] ) ) ? (string) $s['title'] : '';
+	$raw_layout    = ( isset( $s['layout'] ) && is_scalar( $s['layout'] ) ) ? (string) $s['layout'] : '';
+	$raw_color     = ( isset( $s['color'] ) && is_scalar( $s['color'] ) ) ? (string) $s['color'] : '';
+	$raw_display   = ( isset( $s['display'] ) && is_scalar( $s['display'] ) ) ? (string) $s['display'] : '';
+	$raw_l_text    = ( isset( $s['launcher_text'] ) && is_scalar( $s['launcher_text'] ) ) ? (string) $s['launcher_text'] : '';
+	$raw_l_icon    = ( isset( $s['launcher_icon'] ) && is_scalar( $s['launcher_icon'] ) ) ? (string) $s['launcher_icon'] : '';
+	$items         = array();
+	if ( isset( $s['items'] ) && is_array( $s['items'] ) ) {
+		foreach ( $s['items'] as $it ) {
+			if ( ! is_array( $it ) ) {
+				continue;
+			}
+			$items[] = array(
+				'icon'        => ( isset( $it['icon'] ) && is_scalar( $it['icon'] ) ) ? (string) $it['icon'] : '',
+				'img'         => ( isset( $it['img'] ) && is_scalar( $it['img'] ) ) ? (string) $it['img'] : '',
+				'title'       => ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '',
+				'sub'         => ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? (string) $it['sub'] : '',
+				'link'        => ( isset( $it['link'] ) && is_scalar( $it['link'] ) ) ? (string) $it['link'] : '',
+				'badge'       => ( isset( $it['badge'] ) && is_scalar( $it['badge'] ) ) ? (string) $it['badge'] : '',
+				'badge_color' => ( isset( $it['badge_color'] ) && is_scalar( $it['badge_color'] ) ) ? (string) $it['badge_color'] : 'red',
+			);
+		}
+	}
 	return array(
 		'on'            => ! empty( $s['on'] ),
-		'title'         => isset( $s['title'] ) && '' !== $s['title'] ? $s['title'] : __( 'Services', 'horse-tools' ),
-		'layout'        => isset( $s['layout'] ) && in_array( $s['layout'], horsetools_services_layouts(), true ) ? $s['layout'] : 'bento',
-		'color'         => isset( $s['color'] ) && isset( horsetools_services_themes()[ $s['color'] ] ) ? $s['color'] : 'gold',
-		'display'       => isset( $s['display'] ) && in_array( $s['display'], horsetools_services_modes(), true ) ? $s['display'] : 'auto',
+		'title'         => '' !== $raw_title ? $raw_title : __( 'Services', 'horse-tools' ),
+		'layout'        => in_array( $raw_layout, horsetools_services_layouts(), true ) ? $raw_layout : 'bento',
+		'color'         => isset( $themes[ $raw_color ] ) ? $raw_color : 'gold',
+		'display'       => in_array( $raw_display, horsetools_services_modes(), true ) ? $raw_display : 'auto',
 		'launcher'      => ! empty( $s['launcher'] ),
-		'launcher_text' => isset( $s['launcher_text'] ) ? $s['launcher_text'] : '',
-		'launcher_icon' => isset( $s['launcher_icon'] ) && '' !== $s['launcher_icon'] ? preg_replace( '/[^a-z0-9-]/', '', strtolower( $s['launcher_icon'] ) ) : 'apps',
-		'items'         => ( isset( $s['items'] ) && is_array( $s['items'] ) ) ? array_values( $s['items'] ) : array(),
+		'launcher_text' => $raw_l_text,
+		'launcher_icon' => '' !== $raw_l_icon ? preg_replace( '/[^a-z0-9-]/', '', strtolower( $raw_l_icon ) ) : 'apps',
+		'items'         => $items,
 	);
 }
 
@@ -99,11 +123,14 @@ add_action( 'wp_footer', 'horsetools_services_footer', 60 );
 
 /** Icon markup for one item: an image, or a Tabler glyph on a tinted tile. */
 function horsetools_services_icon( $item, $accent ) {
-	$img = isset( $item['img'] ) ? trim( (string) $item['img'] ) : '';
+	if ( ! is_array( $item ) ) {
+		$item = array();
+	}
+	$img = ( isset( $item['img'] ) && is_scalar( $item['img'] ) ) ? trim( (string) $item['img'] ) : '';
 	if ( '' !== $img ) {
 		return '<span class="ht-svc-ic ht-svc-img" style="background-image:url(' . esc_url( $img ) . ')"></span>';
 	}
-	$icon = isset( $item['icon'] ) ? preg_replace( '/[^a-z0-9-]/', '', strtolower( (string) $item['icon'] ) ) : '';
+	$icon = ( isset( $item['icon'] ) && is_scalar( $item['icon'] ) ) ? preg_replace( '/[^a-z0-9-]/', '', strtolower( (string) $item['icon'] ) ) : '';
 	if ( '' === $icon ) {
 		$icon = 'point';
 	}
@@ -112,16 +139,19 @@ function horsetools_services_icon( $item, $accent ) {
 
 /** Badge markup, or ''. */
 function horsetools_services_badge( $item ) {
-	$text = isset( $item['badge'] ) ? trim( (string) $item['badge'] ) : '';
+	if ( ! is_array( $item ) ) {
+		return '';
+	}
+	$text = ( isset( $item['badge'] ) && is_scalar( $item['badge'] ) ) ? trim( (string) $item['badge'] ) : '';
 	if ( '' === $text ) {
 		return '';
 	}
 	$presets = horsetools_services_badges();
-	$key     = isset( $item['badge_color'] ) ? (string) $item['badge_color'] : 'red';
+	$key     = ( isset( $item['badge_color'] ) && is_scalar( $item['badge_color'] ) ) ? (string) $item['badge_color'] : 'red';
 	if ( isset( $presets[ $key ] ) ) {
 		$bg = $presets[ $key ][0];
 		$fg = $presets[ $key ][1];
-	} elseif ( preg_match( '/^#[0-9a-f]{3,6}$/i', $key ) ) {
+	} elseif ( preg_match( '/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', $key ) ) {
 		$bg = $key;
 		$fg = '#ffffff';
 	} else {
@@ -133,7 +163,10 @@ function horsetools_services_badge( $item ) {
 
 /** Safe href for an item. */
 function horsetools_services_href( $item ) {
-	$link = isset( $item['link'] ) ? trim( (string) $item['link'] ) : '';
+	if ( ! is_array( $item ) ) {
+		return '#';
+	}
+	$link = ( isset( $item['link'] ) && is_scalar( $item['link'] ) ) ? trim( (string) $item['link'] ) : '';
 	return '' !== $link ? esc_url( $link ) : '#';
 }
 
@@ -184,12 +217,16 @@ function horsetools_services_render() {
  */
 function horsetools_services_layout_body( $layout, $items, $accent ) {
 	$card = function ( $item, $extra_class = '' ) use ( $accent ) {
-		$sub = isset( $item['sub'] ) && '' !== trim( (string) $item['sub'] )
-			? '<span class="ht-svc-sub">' . esc_html( $item['sub'] ) . '</span>' : '';
+		if ( ! is_array( $item ) ) {
+			$item = array();
+		}
+		$raw_sub   = ( isset( $item['sub'] ) && is_scalar( $item['sub'] ) ) ? (string) $item['sub'] : '';
+		$raw_title = ( isset( $item['title'] ) && is_scalar( $item['title'] ) ) ? (string) $item['title'] : '';
+		$sub       = '' !== trim( $raw_sub ) ? '<span class="ht-svc-sub">' . esc_html( $raw_sub ) . '</span>' : '';
 		return '<a class="ht-svc-item ' . esc_attr( $extra_class ) . '" href="' . horsetools_services_href( $item ) . '" rel="nofollow">'
 			. horsetools_services_badge( $item )
 			. horsetools_services_icon( $item, $accent )
-			. '<span class="ht-svc-txt"><span class="ht-svc-tt">' . esc_html( isset( $item['title'] ) ? $item['title'] : '' ) . '</span>'
+			. '<span class="ht-svc-txt"><span class="ht-svc-tt">' . esc_html( $raw_title ) . '</span>'
 			. $sub . '</span></a>';
 	};
 
@@ -197,9 +234,11 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 		case 'coupon':
 			$out = '';
 			foreach ( $items as $it ) {
-				$code = isset( $it['sub'] ) ? trim( (string) $it['sub'] ) : '';
-				$out .= '<div class="ht-svc-coupon">' . horsetools_services_icon( $it, $accent )
-					. '<div class="ht-svc-cp-mid"><span class="ht-svc-tt">' . esc_html( isset( $it['title'] ) ? $it['title'] : '' ) . '</span>'
+				if ( ! is_array( $it ) ) { continue; }
+				$code  = ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? trim( (string) $it['sub'] ) : '';
+				$title = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '';
+				$out  .= '<div class="ht-svc-coupon">' . horsetools_services_icon( $it, $accent )
+					. '<div class="ht-svc-cp-mid"><span class="ht-svc-tt">' . esc_html( $title ) . '</span>'
 					. ( '' !== $code ? '<span class="ht-svc-code">' . esc_html( $code ) . '</span>' : '' ) . '</div>'
 					. ( '' !== $code ? '<button type="button" class="ht-svc-copy" data-code="' . esc_attr( $code ) . '"><i class="ti ti-copy" aria-hidden="true"></i></button>' : '' )
 					. '</div>';
@@ -209,10 +248,12 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 		case 'chips':
 			$out = '<div class="ht-svc-chips">';
 			foreach ( $items as $it ) {
-				$icon = isset( $it['icon'] ) ? preg_replace( '/[^a-z0-9-]/', '', strtolower( (string) $it['icon'] ) ) : '';
-				$out .= '<a class="ht-svc-chip" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
+				if ( ! is_array( $it ) ) { continue; }
+				$icon  = ( isset( $it['icon'] ) && is_scalar( $it['icon'] ) ) ? preg_replace( '/[^a-z0-9-]/', '', strtolower( (string) $it['icon'] ) ) : '';
+				$title = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '';
+				$out  .= '<a class="ht-svc-chip" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
 					. ( '' !== $icon ? '<i class="ti ti-' . esc_attr( $icon ) . '" aria-hidden="true"></i> ' : '' )
-					. esc_html( isset( $it['title'] ) ? $it['title'] : '' ) . '</a>';
+					. esc_html( $title ) . '</a>';
 			}
 			return $out . '</div>';
 
@@ -266,10 +307,13 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 		case 'pricecards':
 			$out = '';
 			foreach ( $items as $it ) {
-				$sub = ( isset( $it['sub'] ) && '' !== trim( (string) $it['sub'] ) ) ? '<span class="ht-svc-sub">' . esc_html( $it['sub'] ) . '</span>' : '';
-				$out .= '<a class="ht-svc-item ht-svc-priced" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
+				if ( ! is_array( $it ) ) { continue; }
+				$raw_sub = ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? (string) $it['sub'] : '';
+				$title   = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '';
+				$sub     = '' !== trim( $raw_sub ) ? '<span class="ht-svc-sub">' . esc_html( $raw_sub ) . '</span>' : '';
+				$out    .= '<a class="ht-svc-item ht-svc-priced" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
 					. horsetools_services_icon( $it, $accent )
-					. '<span class="ht-svc-txt"><span class="ht-svc-tt">' . esc_html( isset( $it['title'] ) ? $it['title'] : '' ) . '</span>' . $sub . '</span>'
+					. '<span class="ht-svc-txt"><span class="ht-svc-tt">' . esc_html( $title ) . '</span>' . $sub . '</span>'
 					. '<span class="ht-svc-go">' . esc_html__( 'Order', 'horse-tools' ) . '</span></a>';
 			}
 			return $out;
@@ -277,8 +321,9 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 		case 'reviews':
 			$out = '';
 			foreach ( $items as $it ) {
-				$name  = trim( (string) ( isset( $it['title'] ) ? $it['title'] : '' ) );
-				$quote = isset( $it['sub'] ) ? trim( (string) $it['sub'] ) : '';
+				if ( ! is_array( $it ) ) { continue; }
+				$name  = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? trim( (string) $it['title'] ) : '';
+				$quote = ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? trim( (string) $it['sub'] ) : '';
 				$init  = '' !== $name ? mb_strtoupper( mb_substr( $name, 0, 1 ) ) : '★';
 				$out  .= '<div class="ht-svc-review"><div class="ht-svc-rv-top">'
 					. '<span class="ht-svc-avatar" style="background:' . esc_attr( $accent ) . '22;color:' . esc_attr( $accent ) . '">' . esc_html( $init ) . '</span>'
@@ -290,12 +335,15 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 		case 'video':
 			$out = '<div class="ht-svc-videos">';
 			foreach ( $items as $it ) {
-				$img = isset( $it['img'] ) ? trim( (string) $it['img'] ) : '';
-				$bg  = '' !== $img ? ' style="background-image:url(' . esc_url( $img ) . ')"' : ' style="background:' . esc_attr( $accent ) . '"';
-				$dur = ( isset( $it['sub'] ) && '' !== trim( (string) $it['sub'] ) ) ? '<span class="ht-svc-dur">' . esc_html( $it['sub'] ) . '</span>' : '';
-				$out .= '<a class="ht-svc-video" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
+				if ( ! is_array( $it ) ) { continue; }
+				$img     = ( isset( $it['img'] ) && is_scalar( $it['img'] ) ) ? trim( (string) $it['img'] ) : '';
+				$bg      = '' !== $img ? ' style="background-image:url(' . esc_url( $img ) . ')"' : ' style="background:' . esc_attr( $accent ) . '"';
+				$raw_sub = ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? (string) $it['sub'] : '';
+				$dur     = '' !== trim( $raw_sub ) ? '<span class="ht-svc-dur">' . esc_html( $raw_sub ) . '</span>' : '';
+				$title   = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '';
+				$out    .= '<a class="ht-svc-video" href="' . horsetools_services_href( $it ) . '" rel="nofollow">'
 					. '<span class="ht-svc-thumb"' . $bg . '><span class="ht-svc-play"><i class="ti ti-player-play" aria-hidden="true"></i></span>' . $dur . '</span>'
-					. '<span class="ht-svc-tt">' . esc_html( isset( $it['title'] ) ? $it['title'] : '' ) . '</span></a>';
+					. '<span class="ht-svc-tt">' . esc_html( $title ) . '</span></a>';
 			}
 			return $out . '</div>';
 
@@ -303,10 +351,12 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 			$out = '<div class="ht-svc-masonry">';
 			$i   = 0;
 			foreach ( $items as $it ) {
-				$img  = isset( $it['img'] ) ? trim( (string) $it['img'] ) : '';
-				$bg   = '' !== $img ? 'background-image:url(' . esc_url( $img ) . ')' : 'background:' . esc_attr( $accent );
-				$tall = ( 0 === $i % 3 ) ? ' ht-svc-tall' : '';
-				$out .= '<a class="ht-svc-mas' . $tall . '" href="' . horsetools_services_href( $it ) . '" rel="nofollow" style="' . esc_attr( $bg ) . '"><span class="ht-svc-mas-tt">' . esc_html( isset( $it['title'] ) ? $it['title'] : '' ) . '</span></a>';
+				if ( ! is_array( $it ) ) { continue; }
+				$img   = ( isset( $it['img'] ) && is_scalar( $it['img'] ) ) ? trim( (string) $it['img'] ) : '';
+				$bg    = '' !== $img ? 'background-image:url(' . esc_url( $img ) . ')' : 'background:' . esc_attr( $accent );
+				$tall  = ( 0 === $i % 3 ) ? ' ht-svc-tall' : '';
+				$title = ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '';
+				$out  .= '<a class="ht-svc-mas' . $tall . '" href="' . horsetools_services_href( $it ) . '" rel="nofollow" style="' . esc_attr( $bg ) . '"><span class="ht-svc-mas-tt">' . esc_html( $title ) . '</span></a>';
 				$i++;
 			}
 			return $out . '</div>';
@@ -325,43 +375,50 @@ function horsetools_services_layout_body( $layout, $items, $accent ) {
 add_action( 'wp_ajax_horsetools_services_save', 'horsetools_services_save_ajax' );
 function horsetools_services_save_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_services', 'nonce' );
+	if ( false === check_ajax_referer( 'horsetools_services', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Security check failed.', 'horse-tools' ) ), 403 );
+	}
 	$raw  = isset( $_POST['data'] ) ? wp_unslash( $_POST['data'] ) : '';
-	$data = json_decode( $raw, true );
+	$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
 	if ( ! is_array( $data ) ) {
 		wp_send_json_error( array( 'msg' => __( 'Could not read the data.', 'horse-tools' ) ) );
 	}
+	$raw_layout        = ( isset( $data['layout'] ) && is_string( $data['layout'] ) ) ? $data['layout'] : '';
+	$raw_color         = ( isset( $data['color'] ) && is_string( $data['color'] ) ) ? $data['color'] : '';
+	$raw_display       = ( isset( $data['display'] ) && is_string( $data['display'] ) ) ? $data['display'] : '';
+	$raw_launcher_icon = ( isset( $data['launcher_icon'] ) && is_string( $data['launcher_icon'] ) ) ? $data['launcher_icon'] : '';
 	$clean = array(
 		'on'            => ! empty( $data['on'] ) ? 1 : 0,
-		'title'         => sanitize_text_field( isset( $data['title'] ) ? $data['title'] : '' ),
-		'layout'        => in_array( isset( $data['layout'] ) ? $data['layout'] : '', horsetools_services_layouts(), true ) ? $data['layout'] : 'bento',
-		'color'         => isset( horsetools_services_themes()[ isset( $data['color'] ) ? $data['color'] : '' ] ) ? $data['color'] : 'gold',
-		'display'       => in_array( isset( $data['display'] ) ? $data['display'] : '', horsetools_services_modes(), true ) ? $data['display'] : 'auto',
+		'title'         => sanitize_text_field( ( isset( $data['title'] ) && is_scalar( $data['title'] ) ) ? (string) $data['title'] : '' ),
+		'layout'        => in_array( $raw_layout, horsetools_services_layouts(), true ) ? $raw_layout : 'bento',
+		'color'         => isset( horsetools_services_themes()[ $raw_color ] ) ? $raw_color : 'gold',
+		'display'       => in_array( $raw_display, horsetools_services_modes(), true ) ? $raw_display : 'auto',
 		'launcher'      => ! empty( $data['launcher'] ) ? 1 : 0,
-		'launcher_text' => sanitize_text_field( isset( $data['launcher_text'] ) ? $data['launcher_text'] : '' ),
-		'launcher_icon' => preg_replace( '/[^a-z0-9-]/', '', strtolower( isset( $data['launcher_icon'] ) ? $data['launcher_icon'] : '' ) ),
+		'launcher_text' => sanitize_text_field( ( isset( $data['launcher_text'] ) && is_scalar( $data['launcher_text'] ) ) ? (string) $data['launcher_text'] : '' ),
+		'launcher_icon' => preg_replace( '/[^a-z0-9-]/', '', strtolower( $raw_launcher_icon ) ),
 		'items'         => array(),
 	);
 	foreach ( (array) ( isset( $data['items'] ) ? $data['items'] : array() ) as $it ) {
 		if ( ! is_array( $it ) ) {
 			continue;
 		}
-		$title = sanitize_text_field( isset( $it['title'] ) ? $it['title'] : '' );
-		$link  = esc_url_raw( isset( $it['link'] ) ? $it['link'] : '' );
-		$img   = esc_url_raw( isset( $it['img'] ) ? $it['img'] : '' );
+		$title = sanitize_text_field( ( isset( $it['title'] ) && is_scalar( $it['title'] ) ) ? (string) $it['title'] : '' );
+		$link  = esc_url_raw( ( isset( $it['link'] ) && is_scalar( $it['link'] ) ) ? (string) $it['link'] : '' );
+		$img   = esc_url_raw( ( isset( $it['img'] ) && is_scalar( $it['img'] ) ) ? (string) $it['img'] : '' );
 		if ( '' === $title && '' === $link && '' === $img ) {
 			continue; // skip blank rows
 		}
+		$raw_icon = ( isset( $it['icon'] ) && is_string( $it['icon'] ) ) ? $it['icon'] : '';
 		$clean['items'][] = array(
-			'icon'        => preg_replace( '/[^a-z0-9-]/', '', strtolower( isset( $it['icon'] ) ? $it['icon'] : '' ) ),
+			'icon'        => preg_replace( '/[^a-z0-9-]/', '', strtolower( $raw_icon ) ),
 			'img'         => $img,
 			'title'       => $title,
-			'sub'         => sanitize_text_field( isset( $it['sub'] ) ? $it['sub'] : '' ),
+			'sub'         => sanitize_text_field( ( isset( $it['sub'] ) && is_scalar( $it['sub'] ) ) ? (string) $it['sub'] : '' ),
 			'link'        => $link,
-			'badge'       => sanitize_text_field( isset( $it['badge'] ) ? $it['badge'] : '' ),
-			'badge_color' => sanitize_text_field( isset( $it['badge_color'] ) ? $it['badge_color'] : 'red' ),
+			'badge'       => sanitize_text_field( ( isset( $it['badge'] ) && is_scalar( $it['badge'] ) ) ? (string) $it['badge'] : '' ),
+			'badge_color' => sanitize_text_field( ( isset( $it['badge_color'] ) && is_scalar( $it['badge_color'] ) ) ? (string) $it['badge_color'] : 'red' ),
 		);
 	}
 	update_option( 'horsetools_services', $clean, false );

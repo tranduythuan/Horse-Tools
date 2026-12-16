@@ -16,11 +16,11 @@ function horsetools_code_options_page() {
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-brand-css3"></i> <?php _e('CSS', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-code"></i> <?php _e('WP HEAD', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-code"></i> <?php _e('WP BODY', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab4')"><i class="ti ti-code"></i> <?php _e('WP FOOTER', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab5')"><i class="ti ti-login"></i> <?php _e('WP LOGIN', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-brand-css3"></i> <?php _e('CSS', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-code"></i> <?php _e('WP HEAD', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-code"></i> <?php _e('WP BODY', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab4')"><i class="ti ti-code"></i> <?php _e('WP FOOTER', 'horse-tools'); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab5')"><i class="ti ti-login"></i> <?php _e('WP LOGIN', 'horse-tools'); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -28,7 +28,7 @@ function horsetools_code_options_page() {
 			if( isset($_GET['settings-updated']) ) { 
 				require_once( HORSETOOLS_DIR . 'main/completed.php'); 
 			}
-			$htnote = '<div class="htnotecode"><span><i class="ti ti-arrow-left"></i> Ctrl-Z, Cmd-Z: Undo</span><span><i class="ti ti-arrow-right"></i> Ctrl-Y, Cmd-Y: Redo</span> <span><i class="ti ti-search"></i> Ctrl-F, Cmd-F: Find</span><span><i class="ti ti-filter"></i> Ctrl-H, Cmd-H: Replace</span></div>';
+			$htnote = '<div class="htnotecode"><span><i class="ti ti-arrow-left"></i> ' . esc_html__('Ctrl-Z, Cmd-Z: Undo', 'horse-tools') . '</span><span><i class="ti ti-arrow-right"></i> ' . esc_html__('Ctrl-Y, Cmd-Y: Redo', 'horse-tools') . '</span> <span><i class="ti ti-search"></i> ' . esc_html__('Ctrl-F, Cmd-F: Find', 'horse-tools') . '</span><span><i class="ti ti-filter"></i> ' . esc_html__('Ctrl-H, Cmd-H: Replace', 'horse-tools') . '</span></div>';
 			if ( ! current_user_can( 'unfiltered_html' ) ) {
 				$htnote .= '<p class="ht-note"><i class="ti ti-bulb"></i> ' . esc_html__( 'Notice: Raw HTML/JavaScript execution is restricted because your account does not hold the unfiltered_html capability.', 'horse-tools' ) . '</p>';
 			}
@@ -42,17 +42,17 @@ function horsetools_code_options_page() {
 			  <h3><i class="ti ti-code"></i> <?php _e('Add CSS to your website', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code1]" placeholder="<?php _e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code1'])){echo esc_textarea($horsetools_code_options['code1']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code1]" placeholder="<?php esc_attr_e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code1']) && is_scalar($horsetools_code_options['code1'])){echo esc_textarea($horsetools_code_options['code1']);} ?></textarea>
 				</p>
 			  <h3><i class="ti ti-code"></i> <?php _e('Add CSS for tablet size', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code11]" placeholder="<?php _e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code11'])){echo esc_textarea($horsetools_code_options['code11']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code11]" placeholder="<?php esc_attr_e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code11']) && is_scalar($horsetools_code_options['code11'])){echo esc_textarea($horsetools_code_options['code11']);} ?></textarea>
 				</p>
 			  <h3><i class="ti ti-code"></i> <?php _e('Add CSS for mobile size', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code12]" placeholder="<?php _e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code12'])){echo esc_textarea($horsetools_code_options['code12']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code12]" placeholder="<?php esc_attr_e('Enter CSS here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code12']) && is_scalar($horsetools_code_options['code12'])){echo esc_textarea($horsetools_code_options['code12']);} ?></textarea>
 				</p>
 			</div>	
 			</div>
@@ -63,7 +63,7 @@ function horsetools_code_options_page() {
 			  <h3><i class="ti ti-code"></i> <?php _e('Add code to WP head', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code2]" placeholder="<?php _e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code2'])){echo esc_textarea($horsetools_code_options['code2']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code2]" placeholder="<?php esc_attr_e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code2']) && is_scalar($horsetools_code_options['code2'])){echo esc_textarea($horsetools_code_options['code2']);} ?></textarea>
 				</p>
 			</div>
 			</div>
@@ -74,7 +74,7 @@ function horsetools_code_options_page() {
 			  <h3><i class="ti ti-code"></i> <?php _e('Add code to WP body', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code3]" placeholder="<?php _e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code3'])){echo esc_textarea($horsetools_code_options['code3']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code3]" placeholder="<?php esc_attr_e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code3']) && is_scalar($horsetools_code_options['code3'])){echo esc_textarea($horsetools_code_options['code3']);} ?></textarea>
 				</p>
 			</div>
 			</div>
@@ -85,7 +85,7 @@ function horsetools_code_options_page() {
 			  <h3><i class="ti ti-code"></i> <?php _e('Add code to WP footer', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code4]" placeholder="<?php _e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code4'])){echo esc_textarea($horsetools_code_options['code4']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code4]" placeholder="<?php esc_attr_e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code4']) && is_scalar($horsetools_code_options['code4'])){echo esc_textarea($horsetools_code_options['code4']);} ?></textarea>
 				</p>
 			</div>	
 			</div>
@@ -96,7 +96,7 @@ function horsetools_code_options_page() {
 			  <h3><i class="ti ti-code"></i> <?php _e('Add code to WP login', 'horse-tools') ?></h3>
 				<?php echo $htnote; ?>
 				<p>
-				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code5]" placeholder="<?php _e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code5'])){echo esc_textarea($horsetools_code_options['code5']);} ?></textarea>
+				<textarea class="ht-code-textarea ht-dev" name="horsetools_code_settings[code5]" placeholder="<?php esc_attr_e('Enter code here', 'horse-tools'); ?>"><?php if(!empty($horsetools_code_options['code5']) && is_scalar($horsetools_code_options['code5'])){echo esc_textarea($horsetools_code_options['code5']);} ?></textarea>
 				</p>
 			</div>	
 			</div>

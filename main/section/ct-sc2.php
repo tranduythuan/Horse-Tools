@@ -2,7 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_shortcode_options; ?>
 			<div class="ht-card">
-			  <h3><i class="ti ti-signature"></i> <?php _e('Signature shortcode', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-signature"></i> <?php esc_html_e( 'Signature shortcode', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s2', __( 'Enable signature shortcode', 'horse-tools' ), array(
 					'module'  => 'shortcode',
 					'tab'     => 'SIGN',
@@ -10,7 +10,7 @@ global $horsetools_shortcode_options; ?>
 				) ); ?>
 				<div class="ht-classic">
 				<?php
-				$shortcode_s21 = !empty($horsetools_shortcode_options['shortcode-s21']) ? wp_kses_post($horsetools_shortcode_options['shortcode-s21']) : '';
+				$shortcode_s21 = (!empty($horsetools_shortcode_options['shortcode-s21']) && is_scalar($horsetools_shortcode_options['shortcode-s21'])) ? wp_kses_post((string) $horsetools_shortcode_options['shortcode-s21']) : '';
 				ob_start();
 				wp_editor(
 					$shortcode_s21,
@@ -27,5 +27,5 @@ global $horsetools_shortcode_options; ?>
 				<p>
 				<input class="ht-input-big ht-view-in" type="text" value="[sign]"/>
 				</p>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('If you want to display your signature anywhere, you can create content above and then use the generated shortcode at your desired location', 'horse-tools'); ?></p>   				
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'If you want to display your signature anywhere, you can create content above and then use the generated shortcode at your desired location', 'horse-tools' ); ?></p>
 			</div>

@@ -75,9 +75,9 @@ function horsetools_darkmode_assets() {
 	// cau hinh vi tri va mua sac
 	$color = horsetools_css_color($horsetools_options['main-mode-c1'] ?? '', '#444444');
 	$here = isset($horsetools_options['main-mode11']) && $horsetools_options['main-mode11'] == 'Right' ? 'right' : 'left';
-	if(!empty($horsetools_options['main-mode12']) && $horsetools_options['main-mode12'] < 300){
+	if(isset($horsetools_options['main-mode12']) && is_scalar($horsetools_options['main-mode12']) && is_numeric($horsetools_options['main-mode12']) && (float) $horsetools_options['main-mode12'] > 0 && (float) $horsetools_options['main-mode12'] < 300){
 		$bot = horsetools_css_number($horsetools_options['main-mode12'], '30') . 'px';
-	} elseif (!empty($horsetools_options['main-mode12']) && $horsetools_options['main-mode12'] >= 300){
+	} elseif (isset($horsetools_options['main-mode12']) && is_scalar($horsetools_options['main-mode12']) && is_numeric($horsetools_options['main-mode12']) && (float) $horsetools_options['main-mode12'] >= 300){
 		$bot = '50%';
 	} else {
 		$bot = '30px';
@@ -163,7 +163,7 @@ function horsetools_darkmode_assets() {
 				padding: 0;
 				position: fixed; 
 				bottom: <?php echo $bot; ?>;
-				<?php  echo$here; ?>: <?php echo $lef; ?>;
+				<?php echo $here; ?>: <?php echo $lef; ?>;
 				width: 44px;
 				height: 26px; 
 				z-index: 1000; 
@@ -207,7 +207,7 @@ function horsetools_darkmode_assets() {
 			#ht-darkmode-toggle {
 				position: fixed;
 				bottom: <?php echo $bot; ?>;
-				<?php  echo$here; ?>: <?php echo $lef; ?>;
+				<?php echo $here; ?>: <?php echo $lef; ?>;
 				width: 40px;
 				height: 40px;
 				border-radius: 50%;
@@ -245,7 +245,7 @@ function horsetools_darkmode_shortcode($atts) {
             }
         }
     }
-    return;
+    return '';
 }
 add_shortcode('horsedark', 'horsetools_darkmode_shortcode');
 }

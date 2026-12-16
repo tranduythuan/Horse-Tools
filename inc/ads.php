@@ -19,7 +19,7 @@ global $horsetools_ads_options;
 if (isset($horsetools_ads_options['ads-sense1'])) {
 function horsetools_adsense_code(){
     global $horsetools_ads_options;
-    if (!empty($horsetools_ads_options['ads-sense11'])) {
+    if (!empty($horsetools_ads_options['ads-sense11']) && is_scalar($horsetools_ads_options['ads-sense11'])) {
 		// Intentionally raw ad code: allow-listed in inc/sanitize.php, writable only with manage_options.
 		echo $horsetools_ads_options['ads-sense11'];
 	}
@@ -27,7 +27,14 @@ function horsetools_adsense_code(){
 add_action('wp_head', 'horsetools_adsense_code');
 // vi tri tuy chinh
 function horsetools_adsense_after( $insertion, $paragraph_interval, $content, $tag = 'p' ) {
-    $pattern = "/(<$tag\b[^>]*>)(.*?)(<\/$tag>)/is";
+    $allowed_tags = array( 'p', 'div', 'h2', 'h3', 'h4', 'h5', 'blockquote', 'li' );
+    $tag = strtolower( trim( (string) $tag ) );
+    if ( ! in_array( $tag, $allowed_tags, true ) ) {
+        $tag = 'p';
+    }
+    $paragraph_interval = max( 1, (int) $paragraph_interval );
+    $quoted_tag = preg_quote( $tag, '/' );
+    $pattern = "/(<{$quoted_tag}\b[^>]*>)(.*?)(<\/{$quoted_tag}>)/is";
     $matches = array();
     preg_match_all($pattern, $content, $matches, PREG_OFFSET_CAPTURE);
     $new_content = '';
@@ -50,21 +57,25 @@ function horsetools_adsense_after( $insertion, $paragraph_interval, $content, $t
 // add vao content
 function horsetools_adsense_content_custom($content) {
     global $horsetools_ads_options;
-	if (isset($horsetools_ads_options['posttype']) && !empty($horsetools_ads_options['posttype'])) {
+    if ( ! is_singular() || ! in_the_loop() || ! is_main_query() || is_feed() || is_admin() ) {
+        return $content;
+    }
+	if (isset($horsetools_ads_options['posttype']) && is_array($horsetools_ads_options['posttype']) && !empty($horsetools_ads_options['posttype'])) {
 		$current_post_type = get_post_type();
-        if (in_array($current_post_type, $horsetools_ads_options['posttype'])) {
-			if (!empty($horsetools_ads_options['ads-sense-p1'])) {
+		$allowed_types     = array_values( array_filter( $horsetools_ads_options['posttype'], 'is_scalar' ) );
+        if (in_array($current_post_type, $allowed_types, true)) {
+			if (!empty($horsetools_ads_options['ads-sense-p1']) && is_scalar($horsetools_ads_options['ads-sense-p1'])) {
 				// Intentionally raw ad code: allow-listed in inc/sanitize.php, writable only with manage_options.
 				$content = $horsetools_ads_options['ads-sense-p1'] . $content;
 			}
-			if (!empty($horsetools_ads_options['ads-sense-c3'])) {
-				$tag = !empty($horsetools_ads_options['ads-sense-c1']) ? sanitize_text_field($horsetools_ads_options['ads-sense-c1']) : 'p';
-				$paragraph_interval = !empty($horsetools_ads_options['ads-sense-c2']) ? (int)sanitize_text_field($horsetools_ads_options['ads-sense-c2']) : 10;
+			if (!empty($horsetools_ads_options['ads-sense-c3']) && is_scalar($horsetools_ads_options['ads-sense-c3'])) {
+				$tag = (!empty($horsetools_ads_options['ads-sense-c1']) && is_scalar($horsetools_ads_options['ads-sense-c1'])) ? sanitize_text_field((string) $horsetools_ads_options['ads-sense-c1']) : 'p';
+				$paragraph_interval = (!empty($horsetools_ads_options['ads-sense-c2']) && is_scalar($horsetools_ads_options['ads-sense-c2'])) ? max( 1, (int) sanitize_text_field((string) $horsetools_ads_options['ads-sense-c2']) ) : 10;
 				// Intentionally raw ad code: allow-listed in inc/sanitize.php, writable only with manage_options.
-				$insertion = $horsetools_ads_options['ads-sense-c3']; 
+				$insertion = (string) $horsetools_ads_options['ads-sense-c3']; 
 				$content = horsetools_adsense_after($insertion, $paragraph_interval, $content, $tag);
 			}
-			if (!empty($horsetools_ads_options['ads-sense-p2'])) {
+			if (!empty($horsetools_ads_options['ads-sense-p2']) && is_scalar($horsetools_ads_options['ads-sense-p2'])) {
 				// Intentionally raw ad code: allow-listed in inc/sanitize.php, writable only with manage_options.
 				$content .= $horsetools_ads_options['ads-sense-p2'];
 			}
@@ -113,7 +124,7 @@ class horsetools_ads_txt {
     public function output(): void {
 		global $horsetools_ads_options;
         $is_ads_txt = get_query_var( 'ads_txt' );
-		$content = !empty($horsetools_ads_options['ads-adstxt2']) ? $horsetools_ads_options['ads-adstxt2'] : '';
+		$content = (!empty($horsetools_ads_options['ads-adstxt2']) && is_scalar($horsetools_ads_options['ads-adstxt2'])) ? (string) $horsetools_ads_options['ads-adstxt2'] : '';
         if (! $is_ads_txt) {
             return;
         }

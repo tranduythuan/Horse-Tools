@@ -32,6 +32,23 @@ delete_option('horsetools_snip_index');
 delete_option('horsetools_snip_migrated');
 delete_option('horsetools_sc_disabled');
 delete_option('horsetools_services');
+delete_option('horsetools_search_index');
+delete_option('horsetools_tables');
+delete_option('horsetools_heartbeat');
+delete_option('horsetools_contact_baseline');
+delete_option('horsetools_contact_baseline_content');
+delete_option('horsetools_contact_content');
+delete_option('horsetools_contact_scan');
+delete_option('horsetools_link_hosts');
+delete_option('horsetools_link_approved');
+delete_option('horsetools_link_full');
+delete_option('horsetools_link_guard');
+delete_option('horsetools_content_scan');
+delete_option('horsetools_lla_index');
+delete_option('horsetools_mail_proof');
+delete_option('horsetools_php_guard');
+delete_option('horsetools_php_crashed');
+delete_option('horsetools_php_log');
 
 // Snippets are one record each, with their tags in their own taxonomy. None of
 // that is registered during an uninstall — the plugin's files are not loaded —
@@ -57,27 +74,79 @@ foreach ( (array) $horsetools_snip_tt as $horsetools_snip_row ) {
 	$wpdb->delete( $wpdb->terms, array( 'term_id' => (int) $horsetools_snip_row->term_id ) );
 }
 
-// Drop the scheduled cleanup event too, in case the plugin is removed without
-// being deactivated first.
+// Drop the scheduled cleanup and sync events too, in case the plugin is removed
+// without being deactivated first.
 wp_clear_scheduled_hook('horsetools_scheduled_clean');
+wp_clear_scheduled_hook('horsetools_tables_sync');
+wp_clear_scheduled_hook('horsetools_heartbeat_cron');
 
 // Drop the 404 log table.
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}horsetools_404" );
 
-// Remove cached FAQ schema metadata written by inc/faq-schema.php.
-$wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key IN ('_ht_faq_ld','_ht_faq_stamp')" );
+// Remove cached FAQ schema and TOC metadata.
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->postmeta} WHERE meta_key IN (%s, %s, %s)",
+		'_ht_faq_ld',
+		'_ht_faq_stamp',
+		'toc_status'
+	)
+);
 
-// Remove the self-hosted Google Fonts downloaded into uploads.
+// Remove usermeta written by custom avatar and 2FA modules.
+$wpdb->delete( $wpdb->usermeta, array( 'meta_key' => 'horsetoolspic' ) );
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE %s",
+		$wpdb->esc_like( '_horsetools_2fa_' ) . '%'
+	)
+);
+
+// Remove site and DB transients created by plugin modules.
+delete_site_transient( 'horsetools_github_release' );
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( '_transient_horsetools_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_horsetools_' ) . '%',
+		$wpdb->esc_like( '_transient_ht_dns_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_ht_dns_' ) . '%'
+	)
+);
+
+// Remove uploaded Google Fonts, custom fonts, and search index JSON.
 $horsetools_up = wp_upload_dir();
 if ( ! empty( $horsetools_up['basedir'] ) ) {
-	$horsetools_gdir = rtrim( $horsetools_up['basedir'], '/\\' ) . '/horsetools-gfonts';
-	if ( is_dir( $horsetools_gdir ) ) {
-		foreach ( (array) glob( $horsetools_gdir . '/*' ) as $horsetools_gfile ) {
-			if ( is_file( $horsetools_gfile ) ) {
-				@unlink( $horsetools_gfile );
+	$horsetools_up_base = rtrim( $horsetools_up['basedir'], '/\\' );
+	foreach ( array( 'horsetools-gfonts', 'horsetools-fonts' ) as $horsetools_up_sub ) {
+		$horsetools_gdir = $horsetools_up_base . '/' . $horsetools_up_sub;
+		if ( is_dir( $horsetools_gdir ) ) {
+			foreach ( (array) glob( $horsetools_gdir . '/*' ) as $horsetools_gfile ) {
+				if ( is_file( $horsetools_gfile ) ) {
+					@unlink( $horsetools_gfile );
+				}
+			}
+			if ( file_exists( $horsetools_gdir . '/.htaccess' ) ) {
+				@unlink( $horsetools_gdir . '/.htaccess' );
+			}
+			@rmdir( $horsetools_gdir );
+		}
+	}
+	$horsetools_jsondir = $horsetools_up_base . '/json';
+	if ( file_exists( $horsetools_jsondir . '/data-search.json' ) ) {
+		@unlink( $horsetools_jsondir . '/data-search.json' );
+	}
+	if ( is_dir( $horsetools_jsondir ) ) {
+		$horsetools_json_entries = @scandir( $horsetools_jsondir );
+		if ( is_array( $horsetools_json_entries ) ) {
+			$horsetools_remaining = array_values( array_diff( $horsetools_json_entries, array( '.', '..' ) ) );
+			if ( empty( $horsetools_remaining ) ) {
+				@rmdir( $horsetools_jsondir );
+			} elseif ( array( 'index.php' ) === $horsetools_remaining ) {
+				@unlink( $horsetools_jsondir . '/index.php' );
+				@rmdir( $horsetools_jsondir );
 			}
 		}
-		@rmdir( $horsetools_gdir );
 	}
 }
 
@@ -97,18 +166,20 @@ delete_option('horsetools_housekeeping');
 // question too. See inc/server.php.
 delete_option('horsetools_server_software');
 
-// The debug log and its folder. glob() does not return dot-files, so the
-// .htaccess has to be named: without it the unlink loop leaves one file behind,
-// the rmdir fails, and uninstalling leaves the folder on the server for ever.
-$horsetools_logs = WP_CONTENT_DIR . '/horsetools-logs';
-if ( is_dir( $horsetools_logs ) ) {
-	foreach ( (array) glob( $horsetools_logs . '/*' ) as $horsetools_logfile ) {
-		if ( is_file( $horsetools_logfile ) ) {
-			@unlink( $horsetools_logfile );
+// The debug log and integrity anchor folders. glob() does not return dot-files,
+// so .htaccess has to be named: without it the unlink loop leaves one file
+// behind, the rmdir fails, and uninstalling leaves the folder on the server.
+foreach ( array( 'horsetools-logs', 'horsetools-anchor' ) as $horsetools_content_sub ) {
+	$horsetools_content_dir = WP_CONTENT_DIR . '/' . $horsetools_content_sub;
+	if ( is_dir( $horsetools_content_dir ) ) {
+		foreach ( (array) glob( $horsetools_content_dir . '/*' ) as $horsetools_cfile ) {
+			if ( is_file( $horsetools_cfile ) ) {
+				@unlink( $horsetools_cfile );
+			}
 		}
+		@unlink( $horsetools_content_dir . '/.htaccess' );
+		@rmdir( $horsetools_content_dir );
 	}
-	@unlink( $horsetools_logs . '/.htaccess' );
-	@rmdir( $horsetools_logs );
 }
 foreach ( array( ABSPATH, trailingslashit( dirname( ABSPATH ) ) ) as $horsetools_dir ) {
 	if ( file_exists( $horsetools_dir . 'wp-config.php.horsetools.bak' ) ) {

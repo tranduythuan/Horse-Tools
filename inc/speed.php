@@ -59,19 +59,19 @@ add_action( 'init', 'horsetools_disable_emojis' );
 if(isset($horsetools_options['speed-data1'])){
 function horsetools_limit_post_revisions($num, $post) {
 	global $horsetools_options;
-	if(!empty($horsetools_options['speed-data11'])){
-    $limit = $horsetools_options['speed-data11'];
+	if ( isset( $horsetools_options['speed-data11'] ) && is_scalar( $horsetools_options['speed-data11'] ) && '' !== trim( (string) $horsetools_options['speed-data11'] ) && is_numeric( $horsetools_options['speed-data11'] ) ) {
+		$limit = max( -1, min( 1000, (int) $horsetools_options['speed-data11'] ) );
 	} else {
-	$limit = 3;	
+		$limit = 3;
 	}
-    return $limit;
+	return $limit;
 }
 add_filter('wp_revisions_to_keep', 'horsetools_limit_post_revisions', 10, 2);	
 }
 # gioi han thoi gian luu bai viet tu dong pút
 if(isset($horsetools_options['speed-data2'])){
 	if (!defined('AUTOSAVE_INTERVAL')) {
-		$secon = !empty($horsetools_options['speed-data21']) ? $horsetools_options['speed-data21'] : 1;
+		$secon = ( ! empty( $horsetools_options['speed-data21'] ) && is_scalar( $horsetools_options['speed-data21'] ) ) ? max( 1, min( 1440, (int) $horsetools_options['speed-data21'] ) ) : 1;
 		define('AUTOSAVE_INTERVAL', $secon * MINUTE_IN_SECONDS);
 	}
 }
@@ -112,78 +112,187 @@ if(isset($horsetools_options['speed-lazy1'])){
 // not re-add that. Here we only add decoding="async", a safe hint that lets the
 // browser decode images off the main thread; src and the LCP image are untouched.
 function horsetools_native_lazyload_content( $content ) {
-	if ( is_admin() || is_feed() ) {
+	if ( is_admin() || is_feed() || ! is_string( $content ) || '' === $content || false === stripos( $content, '<img' ) ) {
 		return $content;
 	}
 	// Quote-aware match so a literal ">" inside an attribute value (e.g.
 	// alt="a > b" or a data-json attribute) doesn't cut the tag short.
-	return preg_replace_callback( '/<img\b(?:"[^"]*"|\'[^\']*\'|[^>"\'])*>/i', function ( $m ) {
+	$out = preg_replace_callback( '/<img\b(?:"[^"]*"|\'[^\']*\'|[^>"\'])*>/i', function ( $m ) {
 		$tag = $m[0];
 		if ( false === stripos( $tag, ' src=' ) || false !== stripos( $tag, 'decoding=' ) ) {
 			return $tag;
 		}
-		return preg_replace( '/<img\b/i', '<img decoding="async"', $tag, 1 );
+		$rep = preg_replace( '/<img\b/i', '<img decoding="async"', $tag, 1 );
+		return ( null === $rep ) ? $tag : $rep;
 	}, $content );
+	return ( null === $out ) ? $content : $out;
 }
 add_filter( 'the_content', 'horsetools_native_lazyload_content', 20 );
 add_filter( 'post_thumbnail_html', 'horsetools_native_lazyload_content', 20 );
 add_filter( 'widget_text', 'horsetools_native_lazyload_content', 20 );
 }
 # tuy chon nen html
-function horsetools_minify_html_output($buffer) {
+function horsetools_minify_html_output( $buffer ) {
 	global $horsetools_options;
-	if ( substr( ltrim( $buffer ), 0, 5) == '<?xml' )
-		return ( $buffer );
-	if ( isset($horsetools_options['speed-zip16']) && mb_detect_encoding($buffer, 'UTF-8', true) )
-		$mod = '/u';
-	else
+	if ( ! is_string( $buffer ) || '' === trim( $buffer ) ) {
+		return $buffer;
+	}
+	if ( function_exists( 'headers_list' ) ) {
+		foreach ( headers_list() as $hdr ) {
+			if ( 0 === stripos( $hdr, 'Content-Type:' )
+				&& false === stripos( $hdr, 'text/html' )
+				&& false === stripos( $hdr, 'application/xhtml+xml' ) ) {
+				return $buffer;
+			}
+		}
+	}
+	$trimmed = ltrim( $buffer );
+	if ( '' === $trimmed
+		|| 0 === stripos( $trimmed, '<?xml' )
+		|| in_array( $trimmed[0], array( '{', '[' ), true )
+		|| ( false === stripos( $buffer, '<html' ) && false === stripos( $buffer, '<!doctype' ) ) ) {
+		return $buffer;
+	}
+	$is_html5 = ( 1 === preg_match( '/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype\s+html\s*>/i', $buffer ) );
+	if ( isset( $horsetools_options['speed-zip16'] ) && function_exists( 'mb_detect_encoding' ) && mb_detect_encoding( $buffer, 'UTF-8', true ) ) {
+		$mod = '/su';
+	} else {
 		$mod = '/s';
-	$buffer = str_replace(array (chr(13) . chr(10), chr(9)), array (chr(10), ''), $buffer);
-	$buffer = str_ireplace(array ('<script', '/script>', '<pre', '/pre>', '<textarea', '/textarea>', '<style', '/style>'), array ('M1N1FY-ST4RT<script', '/script>M1N1FY-3ND', 'M1N1FY-ST4RT<pre', '/pre>M1N1FY-3ND', 'M1N1FY-ST4RT<textarea', '/textarea>M1N1FY-3ND', 'M1N1FY-ST4RT<style', '/style>M1N1FY-3ND'), $buffer);
-	$split = explode('M1N1FY-3ND', $buffer);
-	$buffer = ''; 
-	for ( $i=0; $i<count($split); $i++ ) {
-		$ii = strpos($split[$i], 'M1N1FY-ST4RT');
-		if ( $ii !== false ) {
-			$process = substr($split[$i], 0, $ii);
-			$asis = substr($split[$i], $ii + 12);
-			if ( substr($asis, 0, 7) == '<script' ) {
-				$split2 = explode(chr(10), $asis);
-				$asis = '';
-				for ( $iii = 0; $iii < count($split2); $iii ++ ) {
-					if ( $split2[$iii] )
-						$asis .= trim($split2[$iii]) . chr(10);
-					if ( isset($horsetools_options['speed-zip11']) ) {
-						$last = substr(trim($split2[$iii]), -1);
-						if ( strpos($split2[$iii], '//') !== false && ($last == ';' || $last == '>' || $last == '{' || $last == '}' || $last == ',') )
-							$asis .= chr(10);
+	}
+	$buffer  = str_replace( chr( 13 ) . chr( 10 ), chr( 10 ), $buffer );
+	$out_buf = '';
+	$len     = strlen( $buffer );
+	$offset  = 0;
+	while ( $offset < $len ) {
+		$asis = '';
+		if ( preg_match( '/<(script|style|pre|textarea|svg)(?=[\s>\/])/i', $buffer, $m, PREG_OFFSET_CAPTURE, $offset ) ) {
+			$tag_start  = $m[0][1];
+			$tag        = strtolower( $m[1][0] );
+			$process    = substr( $buffer, $offset, $tag_start - $offset );
+			$open_attrs = '';
+			if ( preg_match( '/\G<' . $tag . '(?=[\s>\/])((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)>/i', $buffer, $om, PREG_OFFSET_CAPTURE, $tag_start ) ) {
+				$open_attrs = $om[1][0];
+				$open_end   = $om[0][1] + strlen( $om[0][0] );
+			} else {
+				$gt = strpos( $buffer, '>', $tag_start );
+				if ( false === $gt ) {
+					$asis     = substr( $buffer, $tag_start );
+					$offset   = $len;
+					$open_end = $len;
+				} else {
+					$open_end = $gt + 1;
+				}
+			}
+
+			if ( $offset < $len ) {
+				if ( 'svg' === $tag && '/' === substr( rtrim( $open_attrs ), -1 ) ) {
+					$block_end = $open_end;
+				} elseif ( 'script' === $tag || 'style' === $tag || 'textarea' === $tag ) {
+					if ( preg_match( '/<\/' . $tag . '\s*>/i', $buffer, $cm, PREG_OFFSET_CAPTURE, $open_end ) ) {
+						$block_end = $cm[0][1] + strlen( $cm[0][0] );
+					} else {
+						$block_end = $len;
+					}
+				} else {
+					$depth     = 1;
+					$pos       = $open_end;
+					$block_end = $len;
+					while ( $depth > 0 && $pos < $len ) {
+						if ( ! preg_match( '/<(\/?)' . $tag . '(?=[\s>\/])((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)>|<(script|style)(?=[\s>\/])((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)>|<!--/i', $buffer, $nm, PREG_OFFSET_CAPTURE, $pos ) ) {
+							break;
+						}
+						$pos = $nm[0][1] + strlen( $nm[0][0] );
+						if ( '<!--' === $nm[0][0] ) {
+							$comment_end = strpos( $buffer, '-->', $pos );
+							if ( false === $comment_end ) {
+								break;
+							}
+							$pos = $comment_end + 3;
+						} elseif ( ! empty( $nm[3][0] ) ) {
+							$inner_tag = strtolower( $nm[3][0] );
+							if ( preg_match( '/<\/' . $inner_tag . '\s*>/i', $buffer, $icm, PREG_OFFSET_CAPTURE, $pos ) ) {
+								$pos = $icm[0][1] + strlen( $icm[0][0] );
+							} else {
+								break;
+							}
+						} elseif ( '/' === $nm[1][0] ) {
+							$depth--;
+							if ( 0 === $depth ) {
+								$block_end = $pos;
+							}
+						} elseif ( 'svg' !== $tag || '/' !== substr( rtrim( $nm[2][0] ), -1 ) ) {
+							$depth++;
+						}
 					}
 				}
-				if ( $asis )
-					$asis = substr($asis, 0, -1);
-				if ( isset($horsetools_options['speed-zip12']) )
-					$asis = preg_replace('!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $asis);
-				if ( isset($horsetools_options['speed-zip11']) )
-					$asis = str_replace(array (';' . chr(10), '>' . chr(10), '{' . chr(10), '}' . chr(10), ',' . chr(10)), array(';', '>', '{', '}', ','), $asis);
-			} else if ( substr($asis, 0, 6) == '<style' ) {
-				$asis = preg_replace(array ('/\>[^\S ]+' . $mod, '/[^\S ]+\<' . $mod, '/(\s)+' . $mod), array('>', '<', '\\1'), $asis);
-				if ( isset($horsetools_options['speed-zip12']) )
-					$asis = preg_replace('!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $asis);
-				$asis = str_replace(array (chr(10), ' {', '{ ', ' }', '} ', '( ', ' )', ' :', ': ', ' ;', '; ', ' ,', ', ', ';}'), array('', '{', '{', '}', '}', '(', ')', ':', ':', ';', ';', ',', ',', '}'), $asis);
+				$asis   = substr( $buffer, $tag_start, $block_end - $tag_start );
+				$offset = $block_end;
 			}
 		} else {
-			$process = $split[$i];
-			$asis = '';
+			$process = substr( $buffer, $offset );
+			$offset  = $len;
 		}
-		$process = preg_replace(array ('/\>[^\S ]+' . $mod, '/[^\S ]+\<' . $mod, '/(\s)+' . $mod), array('>', '<', '\\1'), $process);
-		if ( isset($horsetools_options['speed-zip12']) )
-			$process = preg_replace('/<!--(?!\s*(?:\[if [^\]]+]|<!|>))(?:(?!-->).)*-->' . $mod, '', $process);
-		$buffer .= $process.$asis;
+
+		if ( '' !== $asis ) {
+			if ( 0 === stripos( $asis, '<script' ) ) {
+				$asis   = str_replace( chr( 9 ), '', $asis );
+				$split2 = explode( chr( 10 ), $asis );
+				$asis   = '';
+				$s2_len = count( $split2 );
+				for ( $iii = 0; $iii < $s2_len; $iii++ ) {
+					if ( $split2[ $iii ] ) {
+						$asis .= trim( $split2[ $iii ] ) . chr( 10 );
+					}
+					if ( isset( $horsetools_options['speed-zip11'] ) ) {
+						$last = substr( trim( $split2[ $iii ] ), -1 );
+						if ( false !== strpos( $split2[ $iii ], '//' ) && ( ';' === $last || '>' === $last || '{' === $last || '}' === $last || ',' === $last ) ) {
+							$asis .= chr( 10 );
+						}
+					}
+				}
+				if ( $asis ) {
+					$asis = substr( $asis, 0, -1 );
+				}
+				if ( isset( $horsetools_options['speed-zip12'] ) ) {
+					$tmp  = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $asis );
+					$asis = ( null !== $tmp ) ? $tmp : $asis;
+				}
+				if ( isset( $horsetools_options['speed-zip11'] ) ) {
+					$asis = str_replace( array( ';' . chr( 10 ), '>' . chr( 10 ), '{' . chr( 10 ), '}' . chr( 10 ), ',' . chr( 10 ) ), array( ';', '>', '{', '}', ',' ), $asis );
+				}
+				$asis = str_replace( '*/' . chr( 10 ), '*/', $asis );
+			} elseif ( 0 === stripos( $asis, '<style' ) ) {
+				$asis = str_replace( chr( 9 ), '', $asis );
+				$tmp  = preg_replace( array( '/\>[^\S ]+' . $mod, '/[^\S ]+\<' . $mod, '/(\s)+' . $mod ), array( '>', '<', '\\1' ), $asis );
+				$asis = ( null !== $tmp ) ? $tmp : $asis;
+				if ( isset( $horsetools_options['speed-zip12'] ) ) {
+					$tmp  = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $asis );
+					$asis = ( null !== $tmp ) ? $tmp : $asis;
+				}
+				$asis = str_replace( array( chr( 10 ), ' {', '{ ', ' }', '} ', '( ', ' )', ' :', ': ', ' ;', '; ', ' ,', ', ', ';}' ), array( '', '{', '{', '}', '}', '(', ')', ':', ':', ';', ';', ',', ',', '}' ), $asis );
+			}
+		}
+
+		if ( '' !== $process ) {
+			$process = str_replace( chr( 9 ), '', $process );
+			$tmp     = preg_replace( array( '/\>[^\S ]+' . $mod, '/[^\S ]+\<' . $mod, '/(\s)+' . $mod ), array( '>', '<', '\\1' ), $process );
+			$process = ( null !== $tmp ) ? $tmp : $process;
+			if ( isset( $horsetools_options['speed-zip12'] ) ) {
+				$tmp     = preg_replace( '/<!--(?!\s*(?:\[if [^\]]+]|<!|>))(?:(?!-->).)*-->' . $mod, '', $process );
+				$process = ( null !== $tmp ) ? $tmp : $process;
+			}
+			if ( isset( $horsetools_options['speed-zip13'] ) && $is_html5 ) {
+				$tmp     = preg_replace( '/<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\b([^>]*?)\s*\/>/i', '<$1$2>', $process );
+				$process = ( null !== $tmp ) ? $tmp : $process;
+			}
+			if ( chr( 10 ) === substr( $process, -1 ) && ( 0 === stripos( $asis, '<script' ) || 0 === stripos( $asis, '<style' ) ) ) {
+				$process = substr( $process, 0, -1 );
+			}
+		}
+		$out_buf .= $process . $asis;
 	}
-	$buffer = str_replace(array (chr(10) . '<script', chr(10) . '<style', '*/' . chr(10), 'M1N1FY-ST4RT'), array('<script', '<style', '*/', ''), $buffer);
-	if ( isset($horsetools_options['speed-zip13']) && strtolower( substr( ltrim( $buffer ), 0, 15 ) ) == '<!doctype html>' )
-		$buffer = str_replace( ' />', '>', $buffer );
-	if ( isset($horsetools_options['speed-zip14']) ) {
+	$buffer = $out_buf;
+	if ( isset( $horsetools_options['speed-zip14'] ) ) {
 		// Use the configured site host, never HTTP_HOST — that header is supplied
 		// by the client, so a request with Host: fonts.googleapis.com would rewrite
 		// every reference to that host into a same-origin path. Behind a cache that
@@ -197,25 +306,29 @@ function horsetools_minify_html_output($buffer) {
 			);
 		}
 	}
-	if (isset($horsetools_options['speed-zip15']))
+	if ( isset( $horsetools_options['speed-zip15'] ) ) {
 		$buffer = str_replace( array( 'http://', 'https://' ), '//', $buffer );
-	return ( $buffer );
+	}
+	return $buffer;
 }
-function horsetools_init_minify_html(){
+function horsetools_init_minify_html() {
 	global $horsetools_options;
 	// Only buffer real page views. The minifier collapses whitespace runs,
 	// which silently corrupts whitespace inside JSON string values — so it must
-	// never see an AJAX, REST, cron or feed response.
-	if ( wp_doing_ajax() || wp_doing_cron() || is_feed()
+	// never see an admin, AJAX, REST, cron, feed, embed, robots or preview response.
+	if ( is_admin() || is_user_logged_in()
+		|| wp_doing_ajax() || wp_doing_cron() || is_feed() || is_embed() || is_robots() || is_trackback()
 		|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
-		|| ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		|| ( defined( 'WP_CLI' ) && WP_CLI )
+		|| ( function_exists( 'is_customize_preview' ) && is_customize_preview() )
+		|| ( function_exists( 'is_amp_endpoint' ) && is_amp_endpoint() ) ) {
 		return;
 	}
-	if(isset($horsetools_options['speed-zip1']) && !is_user_logged_in()){
-		ob_start('horsetools_minify_html_output');
+	if ( isset( $horsetools_options['speed-zip1'] ) ) {
+		ob_start( 'horsetools_minify_html_output' );
 	}
 }
-add_action( 'init', 'horsetools_init_minify_html', 1 );
+add_action( 'template_redirect', 'horsetools_init_minify_html', 0 );
 
 /* -------------------------------------------------------------------------
  * Defer front-end JavaScript.
@@ -261,11 +374,11 @@ if ( isset( $horsetools_options['speed-defer1'] ) ) {
 	 * @return array<string,true> Handles keyed by name.
 	 */
 	function horsetools_defer_blocked_handles() {
-		$blocked    = array();
 		$wp_scripts = wp_scripts();
 		if ( ! $wp_scripts || empty( $wp_scripts->registered ) ) {
-			return $blocked;
+			return array();
 		}
+		$blocked = array();
 		// Seeds: everything that will be skipped for carrying inline code.
 		$queue = array();
 		foreach ( $wp_scripts->registered as $handle => $obj ) {
@@ -297,7 +410,7 @@ if ( isset( $horsetools_options['speed-defer1'] ) ) {
 		global $horsetools_options;
 		// jQuery is never safe to defer (see the note above).
 		$skip = array( 'jquery', 'jquery-core' );
-		if ( ! empty( $horsetools_options['speed-defer-exclude'] ) ) {
+		if ( ! empty( $horsetools_options['speed-defer-exclude'] ) && is_scalar( $horsetools_options['speed-defer-exclude'] ) ) {
 			$extra = preg_split( '/[\s,]+/', (string) $horsetools_options['speed-defer-exclude'], -1, PREG_SPLIT_NO_EMPTY );
 			if ( is_array( $extra ) ) {
 				$skip = array_merge( $skip, $extra );
@@ -336,7 +449,8 @@ if ( isset( $horsetools_options['speed-defer1'] ) ) {
 		if ( isset( $blocked[ $handle ] ) ) {
 			return $tag;
 		}
-		return preg_replace( '/<script(\s)/', '<script defer$1', $tag, 1 );
+		$out = preg_replace( '/<script(\s)/i', '<script defer$1', $tag, 1 );
+		return ( null === $out ) ? $tag : $out;
 	}
 	add_filter( 'script_loader_tag', 'horsetools_defer_scripts', 20, 2 );
 }
@@ -444,11 +558,11 @@ if ( isset( $horsetools_options['speed-delay1'] ) ) {
 		if ( '' === $buffer || false === stripos( $buffer, '<script' ) ) {
 			return $buffer;
 		}
-		$mode    = ( ! empty( $horsetools_options['speed-delay-mode'] ) && 'all' === $horsetools_options['speed-delay-mode'] ) ? 'all' : 'listed';
-		$user    = isset( $horsetools_options['speed-delay-list'] ) ? preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-delay-list'], -1, PREG_SPLIT_NO_EMPTY ) : array();
+		$mode    = ( ! empty( $horsetools_options['speed-delay-mode'] ) && is_scalar( $horsetools_options['speed-delay-mode'] ) && 'all' === $horsetools_options['speed-delay-mode'] ) ? 'all' : 'listed';
+		$user    = ( isset( $horsetools_options['speed-delay-list'] ) && is_scalar( $horsetools_options['speed-delay-list'] ) ) ? preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-delay-list'], -1, PREG_SPLIT_NO_EMPTY ) : array();
 		$user    = is_array( $user ) ? array_map( 'trim', $user ) : array();
 		$list    = ( 'listed' === $mode && empty( $user ) ) ? horsetools_delay_default_list() : $user;
-		$exclude = isset( $horsetools_options['speed-delay-exclude'] ) ? preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-delay-exclude'], -1, PREG_SPLIT_NO_EMPTY ) : array();
+		$exclude = ( isset( $horsetools_options['speed-delay-exclude'] ) && is_scalar( $horsetools_options['speed-delay-exclude'] ) ) ? preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-delay-exclude'], -1, PREG_SPLIT_NO_EMPTY ) : array();
 		$exclude = is_array( $exclude ) ? array_map( 'trim', $exclude ) : array();
 		if ( 'all' === $mode ) {
 			// jQuery core must keep running at parse time even in "all" mode: an
@@ -494,11 +608,16 @@ if ( isset( $horsetools_options['speed-delay1'] ) ) {
 					// Rename exactly the src occurrence we detected (not a blind
 					// first match, which could land inside another attribute value).
 					$src_rewritten = preg_replace( '#^\s+src#i', ' data-ht-src', $srcm[0], 1 );
+					if ( null === $src_rewritten ) {
+						return $m[0];
+					}
 					$new = str_replace( $srcm[0], $src_rewritten, $attrs );
-					$new = preg_replace( $strip_type, '', $new );
+					$tmp = preg_replace( $strip_type, '', $new );
+					$new = ( null !== $tmp ) ? $tmp : $new;
 					return '<script type="ht/delayed"' . $new . '></script>';
 				}
-				$new = preg_replace( $strip_type, '', $attrs );
+				$tmp = preg_replace( $strip_type, '', $attrs );
+				$new = ( null !== $tmp ) ? $tmp : $attrs;
 				return '<script type="ht/delayed"' . $new . '>' . $body . '</script>';
 			},
 			$buffer
@@ -507,7 +626,7 @@ if ( isset( $horsetools_options['speed-delay1'] ) ) {
 		if ( ! $count || null === $out ) {
 			return $buffer; // nothing delayed — leave the page byte-for-byte as it was
 		}
-		$timeout = isset( $horsetools_options['speed-delay-timeout'] ) ? (int) $horsetools_options['speed-delay-timeout'] : 0;
+		$timeout = ( isset( $horsetools_options['speed-delay-timeout'] ) && is_scalar( $horsetools_options['speed-delay-timeout'] ) ) ? (int) $horsetools_options['speed-delay-timeout'] : 0;
 		$timeout = max( 0, min( 60, $timeout ) ) * 1000;
 		// Carry a CSP nonce onto the loader if the page uses one, so a strict
 		// script-src policy does not block the one script that revives the rest.
@@ -517,7 +636,8 @@ if ( isset( $horsetools_options['speed-delay1'] ) ) {
 		}
 		$loader  = '<script data-ht-delay-loader' . $nonce . '>' . horsetools_delay_loader_js( $timeout ) . '</script>';
 		if ( false !== stripos( $out, '</body>' ) ) {
-			return preg_replace( '#</body>#i', $loader . '</body>', $out, 1 );
+			$res = preg_replace( '#</body>#i', $loader . '</body>', $out, 1 );
+			return ( null !== $res ) ? $res : ( $out . $loader );
 		}
 		return $out . $loader;
 	}
@@ -574,25 +694,27 @@ if ( isset( $horsetools_options['speed-delay1'] ) ) {
  * need to read source or know a single handle. Admin-only, nonce-protected.
  * ---------------------------------------------------------------------- */
 function horsetools_speed_scanjs_ajax() {
-	check_ajax_referer( 'horsetools_speed_scanjs', 'nonce' );
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'msg' => esc_html__( 'Not allowed.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! check_ajax_referer( 'horsetools_speed_scanjs', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
 	}
 	$res = wp_remote_get( add_query_arg( 'ht_scan', time(), home_url( '/' ) ), array(
 		'timeout'     => 20,
-		'sslverify'   => false,
-		'redirection' => 3,
+		'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
+		'redirection' => 2,
 		'user-agent'  => 'Mozilla/5.0 (HorseTools script scan)',
 		'headers'     => array( 'Cache-Control' => 'no-cache', 'Pragma' => 'no-cache' ),
 	) );
 	if ( is_wp_error( $res ) ) {
-		wp_send_json_error( array( 'msg' => esc_html__( 'Could not load the home page from the server:', 'horse-tools' ) . ' ' . $res->get_error_message() ) );
+		wp_send_json_error( array( 'msg' => __( 'Could not load the home page from the server:', 'horse-tools' ) . ' ' . $res->get_error_message() ) );
 	}
 	$code = (int) wp_remote_retrieve_response_code( $res );
 	$html = (string) wp_remote_retrieve_body( $res );
-	if ( $code >= 400 || '' === $html ) {
+	if ( $code < 200 || $code >= 400 || '' === $html ) {
 		/* translators: %s: HTTP status code. */
-		wp_send_json_error( array( 'msg' => sprintf( esc_html__( 'Could not read the home page (HTTP %s). Your host may block the site from calling itself; check the scripts via “View source” instead.', 'horse-tools' ), $code ? $code : '0' ) ) );
+		wp_send_json_error( array( 'msg' => sprintf( __( 'Could not read the home page (HTTP %s). Your host may block the site from calling itself; check the scripts via “View source” instead.', 'horse-tools' ), $code ? $code : '0' ) ) );
 	}
 	$site_host = wp_parse_url( home_url(), PHP_URL_HOST );
 	// Inline snippets rarely carry a URL, so recognise the common ones by the
@@ -629,7 +751,7 @@ function horsetools_speed_scanjs_ajax() {
 				continue;
 			}
 			if ( preg_match( '#\s(?:data-ht-src|src)\s*=\s*["\']?([^"\'\s>]+)#i', $attrs, $sm ) ) {
-				$src  = html_entity_decode( $sm[1] );
+				$src  = html_entity_decode( $sm[1], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 				$host = (string) wp_parse_url( $src, PHP_URL_HOST );
 				$path = (string) wp_parse_url( $src, PHP_URL_PATH );
 				$file = $path ? basename( $path ) : '';
@@ -646,6 +768,17 @@ function horsetools_speed_scanjs_ajax() {
 				if ( '' === $trim ) {
 					continue;
 				}
+				if ( 1 !== preg_match( '//u', $trim ) ) {
+					if ( function_exists( 'mb_convert_encoding' ) ) {
+						$trim = (string) mb_convert_encoding( $trim, 'UTF-8', 'UTF-8' );
+					}
+					if ( function_exists( 'wp_check_invalid_utf8' ) ) {
+						$trim = wp_check_invalid_utf8( $trim, true );
+					}
+					if ( 1 !== preg_match( '//u', $trim ) ) {
+						$trim = (string) preg_replace( '/[\x80-\xFF]/', '', $trim );
+					}
+				}
 				$key = '';
 				foreach ( $known as $needle => $kw ) {
 					if ( false !== stripos( $body, $needle ) ) {
@@ -653,9 +786,38 @@ function horsetools_speed_scanjs_ajax() {
 						break;
 					}
 				}
-				$snippet = trim( preg_replace( '/\s+/', ' ', substr( $trim, 0, 55 ) ) );
-				$label   = 'inline: ' . $snippet . ( strlen( $trim ) > 55 ? '…' : '' );
+				if ( function_exists( 'mb_substr' ) && function_exists( 'mb_strlen' ) ) {
+					$raw_snippet = mb_substr( $trim, 0, 55, 'UTF-8' );
+					$is_long     = mb_strlen( $trim, 'UTF-8' ) > 55;
+				} else {
+					$raw_snippet = substr( $trim, 0, 55 );
+					$is_long     = strlen( $trim ) > 55;
+				}
+				$snippet = trim( (string) preg_replace( '/\s+/', ' ', $raw_snippet ) );
+				$label   = 'inline: ' . $snippet . ( $is_long ? '…' : '' );
 				$id      = 'i|' . ( '' !== $key ? $key : substr( md5( $body ), 0, 8 ) );
+			}
+			if ( 1 !== preg_match( '//u', $label ) ) {
+				if ( function_exists( 'mb_convert_encoding' ) ) {
+					$label = (string) mb_convert_encoding( $label, 'UTF-8', 'UTF-8' );
+				}
+				if ( function_exists( 'wp_check_invalid_utf8' ) ) {
+					$label = wp_check_invalid_utf8( $label, true );
+				}
+				if ( 1 !== preg_match( '//u', $label ) ) {
+					$label = (string) preg_replace( '/[\x80-\xFF]/', '', $label );
+				}
+			}
+			if ( 1 !== preg_match( '//u', $key ) ) {
+				if ( function_exists( 'mb_convert_encoding' ) ) {
+					$key = (string) mb_convert_encoding( $key, 'UTF-8', 'UTF-8' );
+				}
+				if ( function_exists( 'wp_check_invalid_utf8' ) ) {
+					$key = wp_check_invalid_utf8( $key, true );
+				}
+				if ( 1 !== preg_match( '//u', $key ) ) {
+					$key = (string) preg_replace( '/[\x80-\xFF]/', '', $key );
+				}
 			}
 			if ( ! isset( $found[ $id ] ) ) {
 				$found[ $id ] = array(
@@ -683,9 +845,12 @@ add_action( 'wp_ajax_horsetools_speed_scanjs', 'horsetools_speed_scanjs_ajax' );
  * shaving the round-trips off the critical path. dns-prefetch is the low-cost
  * fallback for browsers that ignore preconnect.
  * ---------------------------------------------------------------------- */
-if ( isset( $horsetools_options['speed-pre1'] ) && ! empty( $horsetools_options['speed-pre-hosts'] ) ) {
+if ( isset( $horsetools_options['speed-pre1'] ) && ! empty( $horsetools_options['speed-pre-hosts'] ) && is_scalar( $horsetools_options['speed-pre-hosts'] ) ) {
 	function horsetools_preconnect_hints() {
 		global $horsetools_options;
+		if ( empty( $horsetools_options['speed-pre-hosts'] ) || ! is_scalar( $horsetools_options['speed-pre-hosts'] ) ) {
+			return;
+		}
 		$lines = preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-pre-hosts'], -1, PREG_SPLIT_NO_EMPTY );
 		if ( ! is_array( $lines ) ) {
 			return;
@@ -698,24 +863,35 @@ if ( isset( $horsetools_options['speed-pre1'] ) && ! empty( $horsetools_options[
 			}
 			// Accept a bare host (fonts.gstatic.com) or a full URL; reduce to origin.
 			if ( false === strpos( $line, '//' ) ) {
-				$origin = 'https://' . $line;
+				$raw_p = wp_parse_url( $line );
+				if ( is_array( $raw_p ) && ! empty( $raw_p['scheme'] ) ) {
+					continue;
+				}
+				$p = wp_parse_url( 'https://' . ltrim( $line, '/' ) );
+				if ( empty( $p['host'] ) ) {
+					continue;
+				}
+				$origin = 'https://' . $p['host'] . ( ! empty( $p['port'] ) ? ':' . (int) $p['port'] : '' );
 			} else {
 				$p = wp_parse_url( $line );
 				if ( empty( $p['host'] ) ) {
 					continue;
 				}
-				$scheme = ! empty( $p['scheme'] ) ? $p['scheme'] : 'https';
-				$origin = $scheme . '://' . $p['host'];
+				$scheme = ! empty( $p['scheme'] ) ? strtolower( $p['scheme'] ) : 'https';
+				if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
+					continue;
+				}
+				$origin = $scheme . '://' . $p['host'] . ( ! empty( $p['port'] ) ? ':' . (int) $p['port'] : '' );
 			}
-			$origin = esc_url( $origin );
-			if ( '' === $origin || isset( $seen[ $origin ] ) ) {
+			$safe_origin = esc_url_raw( $origin, array( 'http', 'https' ) );
+			if ( '' === $safe_origin || isset( $seen[ $safe_origin ] ) ) {
 				continue;
 			}
-			$seen[ $origin ] = true;
+			$seen[ $safe_origin ] = true;
 			// crossorigin is required for the preconnect to be reused by font
 			// requests (which are always CORS); harmless for other origins.
-			echo '<link rel="preconnect" href="' . $origin . '" crossorigin>' . "\n";
-			echo '<link rel="dns-prefetch" href="' . $origin . '">' . "\n";
+			echo '<link rel="preconnect" href="' . esc_url( $safe_origin ) . '" crossorigin>' . "\n";
+			echo '<link rel="dns-prefetch" href="' . esc_url( $safe_origin ) . '">' . "\n";
 		}
 	}
 	add_action( 'wp_head', 'horsetools_preconnect_hints', 1 );
@@ -732,7 +908,7 @@ if ( isset( $horsetools_options['speed-pre1'] ) && ! empty( $horsetools_options[
  *   minimal  : allow it only in the post editor (where autosave/locking live).
  * ---------------------------------------------------------------------- */
 if ( isset( $horsetools_options['speed-hb1'] ) ) {
-	$horsetools_hb_mode = ! empty( $horsetools_options['speed-hb2'] ) ? $horsetools_options['speed-hb2'] : 'slow';
+	$horsetools_hb_mode = ( ! empty( $horsetools_options['speed-hb2'] ) && is_scalar( $horsetools_options['speed-hb2'] ) ) ? (string) $horsetools_options['speed-hb2'] : 'slow';
 
 	if ( 'frontend' === $horsetools_hb_mode ) {
 		add_action( 'init', function () {
@@ -764,9 +940,12 @@ if ( isset( $horsetools_options['speed-hb1'] ) ) {
  * extension so the hint is valid — a preload with the wrong `as` is ignored
  * and warns in the console.
  * ---------------------------------------------------------------------- */
-if ( isset( $horsetools_options['speed-preload1'] ) && ! empty( $horsetools_options['speed-preload-urls'] ) ) {
+if ( isset( $horsetools_options['speed-preload1'] ) && ! empty( $horsetools_options['speed-preload-urls'] ) && is_scalar( $horsetools_options['speed-preload-urls'] ) ) {
 	function horsetools_preload_assets() {
 		global $horsetools_options;
+		if ( empty( $horsetools_options['speed-preload-urls'] ) || ! is_scalar( $horsetools_options['speed-preload-urls'] ) ) {
+			return;
+		}
 		$lines = preg_split( '/[\r\n]+/', (string) $horsetools_options['speed-preload-urls'], -1, PREG_SPLIT_NO_EMPTY );
 		if ( ! is_array( $lines ) ) {
 			return;
@@ -774,17 +953,25 @@ if ( isset( $horsetools_options['speed-preload1'] ) && ! empty( $horsetools_opti
 		$font_types = array( 'woff2' => 'font/woff2', 'woff' => 'font/woff', 'ttf' => 'font/ttf', 'otf' => 'font/otf' );
 		$seen       = array();
 		foreach ( $lines as $line ) {
-			$url = esc_url( trim( $line ) );
-			if ( '' === $url || isset( $seen[ $url ] ) ) {
+			$raw = trim( $line );
+			if ( '' === $raw ) {
 				continue;
 			}
-			$seen[ $url ] = true;
-			$ext   = strtolower( (string) pathinfo( (string) wp_parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+			$parts = wp_parse_url( $raw );
+			if ( ! empty( $parts['scheme'] ) && ! in_array( strtolower( $parts['scheme'] ), array( 'http', 'https' ), true ) ) {
+				continue;
+			}
+			$safe_url = esc_url_raw( $raw, array( 'http', 'https' ) );
+			if ( '' === $safe_url || isset( $seen[ $safe_url ] ) ) {
+				continue;
+			}
+			$seen[ $safe_url ] = true;
+			$ext   = strtolower( (string) pathinfo( (string) wp_parse_url( $safe_url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
 			$as    = '';
 			$extra = '';
 			if ( isset( $font_types[ $ext ] ) ) {
 				$as    = 'font';
-				$extra = ' type="' . $font_types[ $ext ] . '" crossorigin';
+				$extra = ' type="' . esc_attr( $font_types[ $ext ] ) . '" crossorigin';
 			} elseif ( 'css' === $ext ) {
 				$as = 'style';
 			} elseif ( 'js' === $ext ) {
@@ -795,7 +982,7 @@ if ( isset( $horsetools_options['speed-preload1'] ) && ! empty( $horsetools_opti
 			if ( '' === $as ) {
 				continue; // unknown type — skip rather than emit an invalid hint
 			}
-			echo '<link rel="preload" href="' . $url . '" as="' . $as . '"' . $extra . '>' . "\n";
+			echo '<link rel="preload" href="' . esc_url( $safe_url ) . '" as="' . esc_attr( $as ) . '"' . $extra . '>' . "\n";
 		}
 	}
 	add_action( 'wp_head', 'horsetools_preload_assets', 2 );
@@ -843,12 +1030,15 @@ if ( isset( $horsetools_options['speed-dash1'] ) ) {
 if ( isset( $horsetools_options['speed-acss1'] ) ) {
 
 	// Inline the critical CSS as early as possible so the first paint is styled.
-	if ( ! empty( $horsetools_options['speed-acss-critical'] ) ) {
+	if ( ! empty( $horsetools_options['speed-acss-critical'] ) && is_scalar( $horsetools_options['speed-acss-critical'] ) ) {
 		function horsetools_acss_critical() {
 			if ( is_admin() || is_user_logged_in() ) {
 				return;
 			}
 			global $horsetools_options;
+			if ( empty( $horsetools_options['speed-acss-critical'] ) || ! is_scalar( $horsetools_options['speed-acss-critical'] ) ) {
+				return;
+			}
 			// Trusted admin input, but make a stray </style> impossible.
 			$css = str_ireplace( array( '</style', '<script' ), array( '<\/style', '<\script' ), (string) $horsetools_options['speed-acss-critical'] );
 			echo '<style id="ht-critical-css">' . $css . '</style>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput
@@ -872,7 +1062,7 @@ if ( isset( $horsetools_options['speed-acss1'] ) ) {
 		// Keep these render-blocking: obvious breakage otherwise, plus the user's
 		// own list (e.g. the main theme stylesheet, until they have critical CSS).
 		$skip = array( 'admin-bar', 'dashicons' );
-		if ( ! empty( $horsetools_options['speed-acss-exclude'] ) ) {
+		if ( ! empty( $horsetools_options['speed-acss-exclude'] ) && is_scalar( $horsetools_options['speed-acss-exclude'] ) ) {
 			$extra = preg_split( '/[\r\n,]+/', (string) $horsetools_options['speed-acss-exclude'], -1, PREG_SPLIT_NO_EMPTY );
 			if ( is_array( $extra ) ) {
 				$skip = array_merge( $skip, array_map( 'trim', $extra ) );
@@ -886,17 +1076,29 @@ if ( isset( $horsetools_options['speed-acss1'] ) ) {
 		}
 		// Restore the ORIGINAL media on load (not a blanket "all"), so a stylesheet
 		// with a real media query keeps its scope.
-		$restore = ( '' !== (string) $media && 'all' !== $media ) ? (string) $media : 'all';
-		$restore = str_replace( array( "'", '"' ), '', $restore );
+		$restore      = ( '' !== (string) $media && 'all' !== $media ) ? (string) $media : 'all';
+		$restore      = str_replace( array( "'", '"' ), '', $restore );
+		$restore_attr = esc_attr( esc_js( $restore ) );
 		// Swap media to print (fetched but not applied → not render-blocking).
 		$new = preg_replace( '/\smedia=([\'"]).*?\1/i', " media='print'", $tag, 1 );
 		if ( null === $new ) {
 			return $tag;
 		}
 		if ( false === stripos( $new, "media='print'" ) ) {
-			$new = preg_replace( '/<link\s/i', "<link media='print' ", $new, 1 );
+			$tmp = preg_replace( '/<link\s/i', "<link media='print' ", $new, 1 );
+			if ( null === $tmp ) {
+				return $tag;
+			}
+			$new = $tmp;
 		}
-		$new = preg_replace( '/<link\s/i', '<link onload="this.media=\'' . $restore . '\'" ', $new, 1 );
+		$new = preg_replace_callback(
+			'/<link\s/i',
+			function () use ( $restore_attr ) {
+				return '<link onload="this.media=\'' . $restore_attr . '\'" ';
+			},
+			$new,
+			1
+		);
 		if ( null === $new ) {
 			return $tag;
 		}

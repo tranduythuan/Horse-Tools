@@ -11,8 +11,8 @@ function horsetools_initialize_google_client() {
     require_once( $autoload );
     global $horsetools_options;
     $urlgoogleset = admin_url('admin-ajax.php?action=horsetools_login_google');
-    $setClientId = !empty($horsetools_options['goo-log11']) ? $horsetools_options['goo-log11'] : '123456789';
-    $setClientSecret = !empty($horsetools_options['goo-log12']) ? $horsetools_options['goo-log12'] : '123456789';
+    $setClientId = (!empty($horsetools_options['goo-log11']) && is_scalar($horsetools_options['goo-log11'])) ? (string) $horsetools_options['goo-log11'] : '123456789';
+    $setClientSecret = (!empty($horsetools_options['goo-log12']) && is_scalar($horsetools_options['goo-log12'])) ? (string) $horsetools_options['goo-log12'] : '123456789';
     $gClient = new \Google\Client();
     $gClient->setClientId($setClientId);
     $gClient->setClientSecret($setClientSecret);
@@ -41,18 +41,20 @@ function horsetools_initialize_google_client() {
 function horsetools_issue_oauth_state() {
     $state = wp_generate_password( 32, false );
     set_transient( 'horsetools_oauth_' . $state, 1, 15 * MINUTE_IN_SECONDS );
-    setcookie(
-        'horsetools_oauth_state',
-        $state,
-        array(
-            'expires'  => time() + ( 15 * MINUTE_IN_SECONDS ),
-            'path'     => COOKIEPATH ? COOKIEPATH : '/',
-            'domain'   => COOKIE_DOMAIN,
-            'secure'   => is_ssl(),
-            'httponly' => true,
-            'samesite' => 'Lax',
-        )
-    );
+    if ( ! headers_sent() ) {
+        setcookie(
+            'horsetools_oauth_state',
+            $state,
+            array(
+                'expires'  => time() + ( 15 * MINUTE_IN_SECONDS ),
+                'path'     => ( defined( 'COOKIEPATH' ) && COOKIEPATH ) ? COOKIEPATH : '/',
+                'domain'   => defined( 'COOKIE_DOMAIN' ) ? COOKIE_DOMAIN : '',
+                'secure'   => is_ssl(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            )
+        );
+    }
     return $state;
 }
 
@@ -61,7 +63,7 @@ function horsetools_issue_oauth_state() {
  */
 function horsetools_consume_oauth_state( $state ) {
     $state = is_string( $state ) ? sanitize_text_field( $state ) : '';
-    if ( '' === $state || ! isset( $_COOKIE['horsetools_oauth_state'] ) ) {
+    if ( '' === $state || ! isset( $_COOKIE['horsetools_oauth_state'] ) || ! is_string( $_COOKIE['horsetools_oauth_state'] ) ) {
         return false;
     }
     $cookie = sanitize_text_field( wp_unslash( $_COOKIE['horsetools_oauth_state'] ) );
@@ -72,6 +74,20 @@ function horsetools_consume_oauth_state( $state ) {
         return false;
     }
     delete_transient( 'horsetools_oauth_' . $state );
+    if ( ! headers_sent() ) {
+        setcookie(
+            'horsetools_oauth_state',
+            '',
+            array(
+                'expires'  => time() - HOUR_IN_SECONDS,
+                'path'     => ( defined( 'COOKIEPATH' ) && COOKIEPATH ) ? COOKIEPATH : '/',
+                'domain'   => defined( 'COOKIE_DOMAIN' ) ? COOKIE_DOMAIN : '',
+                'secure'   => is_ssl(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            )
+        );
+    }
     return true;
 }
 
@@ -85,9 +101,30 @@ function horsetools_get_google_login_url() {
     $login_url = $gClient->createAuthUrl();
     return $login_url;
 }
+
+/**
+ * Start Google OAuth before any output so setcookie() succeeds cleanly.
+ */
+function horsetools_google_start_ajax() {
+    $login_url = horsetools_get_google_login_url();
+    if ( '' === $login_url ) {
+        wp_safe_redirect( home_url() );
+        exit;
+    }
+    $allow_google = function ( $hosts ) {
+        $hosts[] = 'accounts.google.com';
+        return $hosts;
+    };
+    add_filter( 'allowed_redirect_hosts', $allow_google );
+    wp_safe_redirect( $login_url );
+    remove_filter( 'allowed_redirect_hosts', $allow_google );
+    exit;
+}
+add_action( 'wp_ajax_horsetools_google_start', 'horsetools_google_start_ajax' );
+add_action( 'wp_ajax_nopriv_horsetools_google_start', 'horsetools_google_start_ajax' );
+
 # Tạo shorcode đăng nhập
 function horsetools_login_shortcode_google() {
-    $login_url = horsetools_get_google_login_url();
     $btnContent = '
 	    <style>
 			.horsetools-google a {
@@ -111,13 +148,14 @@ function horsetools_login_shortcode_google() {
         </style>
 	';
     if (!is_user_logged_in()) {
-        if ( '' === $login_url ) {
+        if ( ! horsetools_google_autoload_path() ) {
             // The Google library could not be unpacked; don't print a dead button.
             return '';
         }
-        return $btnContent . '<div class="horsetools-google"><a title="Google login" href="' . esc_url($login_url) . '"><img alt="Gooogle login" src="'. HORSETOOLS_URL . 'img/google.svg' .'"/> '. __('Sign in with Google', 'horse-tools') .'</a></div>';
+        $login_url = admin_url( 'admin-ajax.php?action=horsetools_google_start' );
+        return $btnContent . '<div class="horsetools-google"><a title="' . esc_attr__( 'Google login', 'horse-tools' ) . '" href="' . esc_url( $login_url ) . '"><img alt="' . esc_attr__( 'Google login', 'horse-tools' ) . '" src="' . esc_url( HORSETOOLS_URL . 'img/google.svg' ) . '"/> ' . esc_html__( 'Sign in with Google', 'horse-tools' ) . '</a></div>';
     } else {
-        return $btnContent . '<div class="horsetools-google"><a href="' . esc_url(wp_logout_url()) . '">'. __('Log out', 'horse-tools') .'</a></div>';
+        return $btnContent . '<div class="horsetools-google"><a href="' . esc_url( wp_logout_url() ) . '">' . esc_html__( 'Log out', 'horse-tools' ) . '</a></div>';
     }
 }
 add_shortcode('google-login', 'horsetools_login_shortcode_google');
@@ -166,7 +204,7 @@ function horsetools_google_finish_login( $user ) {
 # cau hinh nhan thong tin
 function horsetools_login_google() {
     global $horsetools_options;
-	if ( empty($_GET['state']) || ! horsetools_consume_oauth_state( wp_unslash( $_GET['state'] ) ) ) {
+	if ( empty( $_GET['state'] ) || ! is_string( $_GET['state'] ) || ! horsetools_consume_oauth_state( wp_unslash( $_GET['state'] ) ) ) {
 		wp_die( esc_html__( 'Security check failed. Please start the sign-in again.', 'horse-tools' ) );
 	}
 	$gClient = horsetools_initialize_google_client();
@@ -175,14 +213,19 @@ function horsetools_login_google() {
 		exit;
 	}
 	if ( isset($_GET['code']) && is_string( $_GET['code'] ) ) {
-        $token = $gClient->fetchAccessTokenWithAuthCode( sanitize_text_field( wp_unslash( $_GET['code'] ) ) );
-        if (!is_array($token) || isset($token["error"])) {
-            // Trao đổi token thất bại - dừng ngay
-            wp_safe_redirect(home_url());
+        try {
+            $token = $gClient->fetchAccessTokenWithAuthCode( sanitize_text_field( wp_unslash( $_GET['code'] ) ) );
+            if (!is_array($token) || isset($token["error"])) {
+                // Trao đổi token thất bại - dừng ngay
+                wp_safe_redirect(home_url());
+                exit;
+            }
+            $oAuth = new \Google\Service\Oauth2($gClient);
+            $userData = $oAuth->userinfo_v2_me->get();
+        } catch ( \Throwable $e ) {
+            wp_safe_redirect( home_url() );
             exit;
         }
-        $oAuth = new \Google\Service\Oauth2($gClient);
-        $userData = $oAuth->userinfo_v2_me->get();
         if (empty($userData) || empty($userData->getEmail())) {
             wp_safe_redirect(home_url());
             exit;
@@ -205,9 +248,18 @@ function horsetools_login_google() {
                 wp_die( esc_html__( 'Registration is disabled on this site.', 'horse-tools' ) );
             }
             $random_password = wp_generate_password();
-            $user_login = sanitize_user(strstr($user_email, '@', true));
+            $base_login      = sanitize_user( (string) strstr( $user_email, '@', true ), true );
+            if ( '' === $base_login ) {
+                $base_login = 'googleuser';
+            }
+            $user_login = $base_login;
+            $suffix     = 1;
+            while ( username_exists( $user_login ) ) {
+                $user_login = $base_login . $suffix;
+                $suffix++;
+            }
 			// Không cho phép vai trò tuỳ ý từ tuỳ chọn, và luôn cấm administrator
-			$roleuser = !empty($horsetools_options['goo-role1']) ? $horsetools_options['goo-role1'] : 'subscriber';
+			$roleuser = (!empty($horsetools_options['goo-role1']) && is_scalar($horsetools_options['goo-role1'])) ? (string) $horsetools_options['goo-role1'] : 'subscriber';
 			if ( ! function_exists( 'get_editable_roles' ) ) {
 				require_once ABSPATH . 'wp-admin/includes/user.php';
 			}
@@ -219,8 +271,8 @@ function horsetools_login_google() {
                 'user_login'        => $user_login,
                 'user_pass'         => $random_password,
                 'user_email'        => $user_email,
-                'first_name'        => $userData->getGivenName(),
-                'last_name'         => $userData->getFamilyName(),
+                'first_name'        => sanitize_text_field( (string) $userData->getGivenName() ),
+                'last_name'         => sanitize_text_field( (string) $userData->getFamilyName() ),
                 'user_registered'   => current_time('mysql'),
                 'role'              => $roleuser,
             ));
@@ -255,13 +307,13 @@ function horsetools_login_form_social_login() {
 }
 add_action('login_form', 'horsetools_login_form_social_login');
 }
-}
 # Thêm nút đăng nhập Google vào form đăng nhập của WooCommerce
 if (isset($horsetools_options['goo-log14'])){
 function horsetools_google_login_to_woocommerce_login_form() {
     echo do_shortcode( '[google-login]' );
 }
 add_action('woocommerce_login_form', 'horsetools_google_login_to_woocommerce_login_form');
+}
 }
 /**
  * Verify a reCAPTCHA token with Google.
@@ -291,7 +343,7 @@ add_action('woocommerce_login_form', 'horsetools_google_login_to_woocommerce_log
 function horsetools_recaptcha_verify( $token, $expected_action = null, $min_score = null ) {
 	global $horsetools_options;
 
-	$secret = !empty($horsetools_options['goo-cap12']) ? $horsetools_options['goo-cap12'] : '';
+	$secret = (!empty($horsetools_options['goo-cap12']) && is_scalar($horsetools_options['goo-cap12'])) ? (string) $horsetools_options['goo-cap12'] : '';
 	if ( '' === $secret ) {
 		// Misconfigured, not a failed challenge. Ticking the reCAPTCHA option
 		// before pasting the secret key used to lock every user, administrator
@@ -418,11 +470,13 @@ function horsetools_recaptcha_check_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_cap_check', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_cap_check', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Security check failed. Reload the page and try again.', 'horse-tools' ) ), 403 );
+	}
 
-	$mode   = isset( $_POST['mode'] ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : '';
-	$site   = isset( $_POST['site'] ) ? sanitize_text_field( wp_unslash( $_POST['site'] ) ) : '';
-	$secret = isset( $_POST['secret'] ) ? sanitize_text_field( wp_unslash( $_POST['secret'] ) ) : '';
+	$mode   = ( isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : '';
+	$site   = ( isset( $_POST['site'] ) && is_string( $_POST['site'] ) ) ? sanitize_text_field( wp_unslash( $_POST['site'] ) ) : '';
+	$secret = ( isset( $_POST['secret'] ) && is_string( $_POST['secret'] ) ) ? sanitize_text_field( wp_unslash( $_POST['secret'] ) ) : '';
 
 	if ( 'None' === $mode || '' === $mode ) {
 		wp_send_json_error( array( 'message' => __( 'reCAPTCHA is switched off, so there is nothing to test.', 'horse-tools' ) ) );
@@ -485,7 +539,7 @@ function horsetools_recaptcha_login_form_middle( $content, $callback ) {
  */
 function horsetools_recaptcha_threshold() {
 	global $horsetools_options;
-	$threshold = isset($horsetools_options['goo-cap13']) && is_numeric($horsetools_options['goo-cap13'])
+	$threshold = isset($horsetools_options['goo-cap13']) && is_scalar($horsetools_options['goo-cap13']) && is_numeric($horsetools_options['goo-cap13'])
 		? (float) $horsetools_options['goo-cap13']
 		: 0.5;
 	$threshold = min( 1.0, max( 0.0, $threshold ) );
@@ -493,10 +547,10 @@ function horsetools_recaptcha_threshold() {
 }
 
 # add font captcha v2 vao form login
-if (isset($horsetools_options['goo-cap1']) && $horsetools_options['goo-cap1'] == 'V2'){
+if (isset($horsetools_options['goo-cap1']) && is_scalar($horsetools_options['goo-cap1']) && $horsetools_options['goo-cap1'] == 'V2'){
 function horsetools_authentication_login_form(){
 	global $horsetools_options;
-	$site_key = !empty($horsetools_options['goo-cap11']) ? $horsetools_options['goo-cap11'] : NULL;
+	$site_key = (!empty($horsetools_options['goo-cap11']) && is_scalar($horsetools_options['goo-cap11'])) ? (string) $horsetools_options['goo-cap11'] : '';
     ?>
     <script src="https://www.google.com/recaptcha/api.js"></script>
     <div class="g-recaptcha" data-sitekey="<?php echo esc_attr($site_key); ?>"></div>
@@ -513,7 +567,7 @@ add_action('woocommerce_login_form', 'horsetools_authentication_login_form');
 add_action('woocommerce_register_form', 'horsetools_authentication_login_form');
 // xu ly dang nhap
 function horsetools_authentication_login_verify( $user, $username ) {
-    $token  = isset($_POST['g-recaptcha-response']) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
+    $token  = ( isset($_POST['g-recaptcha-response']) && is_string( $_POST['g-recaptcha-response'] ) ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
     // v2 has no score and no action, so only success + hostname are checked.
     $result = horsetools_recaptcha_verify( $token );
     return is_wp_error( $result ) ? $result : $user;
@@ -521,7 +575,7 @@ function horsetools_authentication_login_verify( $user, $username ) {
 add_filter( 'wp_authenticate_user', 'horsetools_authentication_login_verify', 10, 2 );
 // xu ly dang ky
 function horsetools_authentication_register_verify($errors) {
-    $token  = isset($_POST['g-recaptcha-response']) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
+    $token  = ( isset($_POST['g-recaptcha-response']) && is_string( $_POST['g-recaptcha-response'] ) ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
     $result = horsetools_recaptcha_verify( $token );
     if ( is_wp_error( $result ) ) {
         $errors->add( 'recaptcha_error', $result->get_error_message() );
@@ -532,10 +586,10 @@ add_filter('registration_errors', 'horsetools_authentication_register_verify');
 add_filter('woocommerce_process_registration_errors', 'horsetools_authentication_register_verify', 10, 3);
 }
 # add font captcha v3 vao form login
-if (isset($horsetools_options['goo-cap1']) && $horsetools_options['goo-cap1'] == 'V3'){
+if (isset($horsetools_options['goo-cap1']) && is_scalar($horsetools_options['goo-cap1']) && $horsetools_options['goo-cap1'] == 'V3'){
 function horsetools_authentication_login_form_v3() {
 	global $horsetools_options;
-	$site_key = !empty($horsetools_options['goo-cap11']) ? $horsetools_options['goo-cap11'] : NULL;
+	$site_key = (!empty($horsetools_options['goo-cap11']) && is_scalar($horsetools_options['goo-cap11'])) ? (string) $horsetools_options['goo-cap11'] : '';
 	horsetools_recaptcha_v3_markup( $site_key, 'login' );
 }
 
@@ -562,13 +616,17 @@ function horsetools_authentication_login_form_v3() {
  * @param string $action 'login' or 'register' — what the token is minted for.
  */
 function horsetools_recaptcha_v3_markup( $site_key, $action ) {
-	$dom = 'ht-cap3-' . $action;
+	static $seq = 0;
+	$seq++;
+	$safe_action = sanitize_html_class( (string) $action );
+	$dom         = 'ht-cap3-' . $safe_action . '-' . $seq;
+	$input_id    = 'g-recaptcha-response-' . $safe_action . '-' . $seq;
 	?>
 	<div id="<?php echo esc_attr( $dom ); ?>-warn" style="display:none;margin:0 0 12px;padding:10px 12px;border-left:4px solid #c0392b;background:#fdf3f2;font-size:13px;line-height:1.5">
 		<?php esc_html_e( 'reCAPTCHA could not load in this browser, so this form cannot be submitted. Check the site key, or switch reCAPTCHA off in Horse Tools.', 'horse-tools' ); ?>
 	</div>
-	<input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
-	<script src="https://www.google.com/recaptcha/api.js?render=<?php echo esc_attr( $site_key ); ?>"
+	<input type="hidden" name="g-recaptcha-response" id="<?php echo esc_attr( $input_id ); ?>">
+	<script src="https://www.google.com/recaptcha/api.js?render=<?php echo esc_attr( (string) $site_key ); ?>"
 		onerror="document.getElementById('<?php echo esc_js( $dom ); ?>-warn').style.display='block';"></script>
 	<script>
 	(function () {
@@ -583,7 +641,7 @@ function horsetools_recaptcha_v3_markup( $site_key, $action ) {
 			grecaptcha.ready(function () {
 				grecaptcha.execute(<?php echo wp_json_encode( (string) $site_key ); ?>, {action: <?php echo wp_json_encode( $action ); ?>})
 				.then(function (token) {
-					var f = document.getElementById('g-recaptcha-response');
+					var f = document.getElementById(<?php echo wp_json_encode( $input_id ); ?>);
 					if (f) { f.value = token; }
 				})
 				.catch(warn);
@@ -602,7 +660,7 @@ function horsetools_recaptcha_v3_markup( $site_key, $action ) {
  */
 function horsetools_authentication_register_form_v3() {
 	global $horsetools_options;
-	$site_key = !empty($horsetools_options['goo-cap11']) ? $horsetools_options['goo-cap11'] : NULL;
+	$site_key = (!empty($horsetools_options['goo-cap11']) && is_scalar($horsetools_options['goo-cap11'])) ? (string) $horsetools_options['goo-cap11'] : '';
 	horsetools_recaptcha_v3_markup( $site_key, 'register' );
 }
 add_action('login_form', 'horsetools_authentication_login_form_v3');
@@ -618,14 +676,14 @@ add_action('woocommerce_login_form', 'horsetools_authentication_login_form_v3');
 add_action('woocommerce_register_form', 'horsetools_authentication_register_form_v3');
 // xu ly dang nhap
 function horsetools_authentication_login_verify_v3($user, $username) {
-    $token = isset($_POST['g-recaptcha-response']) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
+    $token = ( isset($_POST['g-recaptcha-response']) && is_string( $_POST['g-recaptcha-response'] ) ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
     $result = horsetools_recaptcha_verify( $token, 'login', horsetools_recaptcha_threshold() );
     return is_wp_error( $result ) ? $result : $user;
 }
 add_filter('wp_authenticate_user', 'horsetools_authentication_login_verify_v3', 10, 2);
 // xu ly dang ky
 function horsetools_authentication_register_verify_v3($errors) {
-    $token = isset($_POST['g-recaptcha-response']) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
+    $token = ( isset($_POST['g-recaptcha-response']) && is_string( $_POST['g-recaptcha-response'] ) ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : '';
     $result = horsetools_recaptcha_verify( $token, 'register', horsetools_recaptcha_threshold() );
     if ( is_wp_error( $result ) ) {
         $errors->add( 'recaptcha_error', $result->get_error_message() );

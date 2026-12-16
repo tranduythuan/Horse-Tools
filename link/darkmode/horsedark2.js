@@ -1,40 +1,42 @@
 document.addEventListener("DOMContentLoaded", function() {
+    function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
     const darkModeToggles = document.querySelectorAll('#ht-darkmode-toggle');
-	if (!darkModeToggles) return;
+	if (!darkModeToggles || !darkModeToggles.length) return;
     darkModeToggles.forEach(function(darkModeToggle) {
         const moonIcon = darkModeToggle.querySelector('#ht-icon-moon');
         const sunIcon = darkModeToggle.querySelector('#ht-icon-sun');
-        if (localStorage.getItem('darkmode') === 'enabled') {
+        if (safeGet('darkmode') === 'enabled') {
             DarkReader.enable({
                 brightness: 90,
                 contrast: 105,
                 sepia: 15
             });
-            sunIcon.style.display = 'block';
-            moonIcon.style.display = 'none';
+            if (sunIcon) sunIcon.style.display = 'block';
+            if (moonIcon) moonIcon.style.display = 'none';
             darkModeToggle.classList.remove('ht-sunmode');
         } else {
-            sunIcon.style.display = 'none';
-            moonIcon.style.display = 'block';
+            if (sunIcon) sunIcon.style.display = 'none';
+            if (moonIcon) moonIcon.style.display = 'block';
             darkModeToggle.classList.add('ht-sunmode');
         }
         darkModeToggle.addEventListener('click', function() {
             if (DarkReader.isEnabled()) {
                 DarkReader.disable();
-                sunIcon.style.display = 'none';
-                moonIcon.style.display = 'block';
+                if (sunIcon) sunIcon.style.display = 'none';
+                if (moonIcon) moonIcon.style.display = 'block';
                 darkModeToggle.classList.add('ht-sunmode');
-                localStorage.setItem('darkmode', 'disabled');
+                safeSet('darkmode', 'disabled');
             } else {
                 DarkReader.enable({
                     brightness: 90,
                     contrast: 105,
                     sepia: 15
                 });
-                sunIcon.style.display = 'block';
-                moonIcon.style.display = 'none';
+                if (sunIcon) sunIcon.style.display = 'block';
+                if (moonIcon) moonIcon.style.display = 'none';
                 darkModeToggle.classList.remove('ht-sunmode');
-                localStorage.setItem('darkmode', 'enabled');
+                safeSet('darkmode', 'enabled');
             }
         });
     });

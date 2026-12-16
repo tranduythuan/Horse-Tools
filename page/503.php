@@ -1,7 +1,7 @@
 <?php if ( ! defined( 'ABSPATH' ) ) { exit; } 
 global $horsetools_redirects_options;
-$title = !empty($horsetools_redirects_options['redi31']) ? $horsetools_redirects_options['redi31'] : __('MAINTENANCE MODE', 'horse-tools');
-$content = !empty($horsetools_redirects_options['redi32']) ? $horsetools_redirects_options['redi32'] : __('We apologize, the website is currently undergoing maintenance. Please wait for a moment', 'horse-tools');
+$title = (!empty($horsetools_redirects_options['redi31']) && is_scalar($horsetools_redirects_options['redi31'])) ? (string) $horsetools_redirects_options['redi31'] : __('MAINTENANCE MODE', 'horse-tools');
+$content = (!empty($horsetools_redirects_options['redi32']) && is_scalar($horsetools_redirects_options['redi32'])) ? (string) $horsetools_redirects_options['redi32'] : __('We apologize, the website is currently undergoing maintenance. Please wait for a moment', 'horse-tools');
 ?>
 <!DOCTYPE html>
 <html lang="en">

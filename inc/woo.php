@@ -6,7 +6,7 @@ global $horsetools_options;
 if(!empty($horsetools_options['woo-text1'])){
 function horsetools_sing_to_cart_text(){
 	global $horsetools_options;
-	$name = !empty($horsetools_options['woo-text1']) ? esc_html($horsetools_options['woo-text1']) : null;
+	$name = (!empty($horsetools_options['woo-text1']) && is_scalar($horsetools_options['woo-text1'])) ? esc_html((string) $horsetools_options['woo-text1']) : null;
     return $name;	
 }
 add_filter( 'woocommerce_product_single_add_to_cart_text', 'horsetools_sing_to_cart_text' ); 
@@ -15,7 +15,7 @@ add_filter( 'woocommerce_product_single_add_to_cart_text', 'horsetools_sing_to_c
 if(!empty($horsetools_options['woo-text2'])){
 function horsetools_pro_to_cart_text(){
 	global $horsetools_options;
-	$name = !empty($horsetools_options['woo-text2']) ? esc_html($horsetools_options['woo-text2']) : null;
+	$name = (!empty($horsetools_options['woo-text2']) && is_scalar($horsetools_options['woo-text2'])) ? esc_html((string) $horsetools_options['woo-text2']) : null;
     return $name;
 }
 add_filter( 'woocommerce_product_add_to_cart_text', 'horsetools_pro_to_cart_text' ); 
@@ -24,12 +24,16 @@ add_filter( 'woocommerce_product_add_to_cart_text', 'horsetools_pro_to_cart_text
 if(!empty($horsetools_options['woo-text3'])){
 function horsetools_product_zero( $price, $product ) {
 	global $horsetools_options;
-    if ( $product->get_price() == 0 ) {
+    if ( ! is_object( $product ) ) {
+        return $price;
+    }
+    $raw_price = $product->get_price();
+    if ( is_numeric( $raw_price ) && 0.0 === (float) $raw_price ) {
         if ( $product->is_on_sale() && $product->get_regular_price() ) {
             $regular_price = wc_get_price_to_display( $product, array( 'qty' => 1, 'price' => $product->get_regular_price() ) );
-            $price = wc_format_price_range( $regular_price, __( 'Free!', 'woocommerce' ) );
+            $price = wc_format_price_range( $regular_price, __( 'Free!', 'horse-tools' ) );
         } else {
-			$name = !empty($horsetools_options['woo-text3']) ? esc_html($horsetools_options['woo-text3']) : null;
+			$name = (!empty($horsetools_options['woo-text3']) && is_scalar($horsetools_options['woo-text3'])) ? esc_html((string) $horsetools_options['woo-text3']) : null;
             $price = '<span class="woozero">' . $name . '</span>';
         }
     }
@@ -41,8 +45,11 @@ add_filter( 'woocommerce_get_price_html', 'horsetools_product_zero', 10, 2 );
 if(!empty($horsetools_options['woo-text4'])){
 function horsetools_product_end( $price, $product ) {
 	global $horsetools_options;
+    if ( ! is_object( $product ) ) {
+        return $price;
+    }
     if ( !is_admin() && !$product->is_in_stock()) {
-	   $name = !empty($horsetools_options['woo-text4']) ? esc_html($horsetools_options['woo-text4']) : null;
+	   $name = (!empty($horsetools_options['woo-text4']) && is_scalar($horsetools_options['woo-text4'])) ? esc_html((string) $horsetools_options['woo-text4']) : null;
        $price = '<span class="woozero">' . $name . '</span>';
     }
     return $price;
@@ -52,10 +59,10 @@ add_filter( 'woocommerce_get_price_html', 'horsetools_product_end', 99, 2 );
 # chuyen don vi tien te
 function horsetools_currency_symbol( $currency_symbol, $currency ) {
     global $horsetools_options;
-    if ( isset( $horsetools_options['woo-cy1'] ) && !empty( $horsetools_options['woo-cy1'] ) ) {
+    if ( isset( $horsetools_options['woo-cy1'] ) && !empty( $horsetools_options['woo-cy1'] ) && is_scalar( $horsetools_options['woo-cy1'] ) ) {
         $current_currency = get_option('woocommerce_currency');
         if ( $currency === $current_currency ) {
-            $currency_symbol = esc_html($horsetools_options['woo-cy1']);
+            $currency_symbol = esc_html((string) $horsetools_options['woo-cy1']);
         }
     }
     return $currency_symbol;
@@ -68,19 +75,23 @@ function horsetools_woo_telegram($order_id) {
     if (!$order_id) return;
     $site = get_site_url();
     $order = wc_get_order($order_id);
+    if ( ! $order || ! is_object( $order ) ) {
+        return;
+    }
     $order_data = $order->get_data();
-    $first_name = $order_data['billing']['first_name'];
-    $last_name = $order_data['billing']['last_name'];
-    $phone = $order_data['billing']['phone'];
+    $billing    = isset( $order_data['billing'] ) && is_array( $order_data['billing'] ) ? $order_data['billing'] : array();
+    $first_name = isset( $billing['first_name'] ) ? (string) $billing['first_name'] : '';
+    $last_name  = isset( $billing['last_name'] ) ? (string) $billing['last_name'] : '';
+    $phone      = isset( $billing['phone'] ) ? (string) $billing['phone'] : '';
     $current_time = current_time('d/m/Y H:i:s');
-    $msg = __('From', 'horse-tools') . ": $site\n" .
-           __('Code orders', 'horse-tools') . ": $order_id\n" .
-           __('Buyer', 'horse-tools') . ": $last_name $first_name\n" .
-           __('Contact', 'horse-tools') . ": $phone\n" .
-           __('Time', 'horse-tools') . ": $current_time";
+    $msg = esc_html__('From', 'horse-tools') . ': ' . esc_html($site) . "\n" .
+           esc_html__('Code orders', 'horse-tools') . ': ' . esc_html((string) $order_id) . "\n" .
+           esc_html__('Buyer', 'horse-tools') . ': ' . esc_html(trim($last_name . ' ' . $first_name)) . "\n" .
+           esc_html__('Contact', 'horse-tools') . ': ' . esc_html($phone) . "\n" .
+           esc_html__('Time', 'horse-tools') . ': ' . esc_html($current_time);
 
-    $token = !empty($horsetools_options['woo-tele11']) ? $horsetools_options['woo-tele11'] : null;
-    $chatID = !empty($horsetools_options['woo-tele12']) ? $horsetools_options['woo-tele12'] : null;
+    $token = (!empty($horsetools_options['woo-tele11']) && is_scalar($horsetools_options['woo-tele11'])) ? (string) $horsetools_options['woo-tele11'] : '';
+    $chatID = (!empty($horsetools_options['woo-tele12']) && is_scalar($horsetools_options['woo-tele12'])) ? (string) $horsetools_options['woo-tele12'] : '';
     if ( empty( $token ) || empty( $chatID ) ) {
         return;
     }

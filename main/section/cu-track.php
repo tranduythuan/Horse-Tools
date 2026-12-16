@@ -118,7 +118,7 @@ if ( ! $ht_known ) {
 			}());
 			</script>
 
-			<?php if ( 'GTM' === substr( (string) $ht_track['id'], 0, 3 ) || horsetools_track_has_gtm() ) : ?>
+			<?php if ( ( isset( $ht_track['id'] ) && is_scalar( $ht_track['id'] ) && 'GTM' === substr( (string) $ht_track['id'], 0, 3 ) ) || ( function_exists( 'horsetools_track_has_gtm' ) && horsetools_track_has_gtm() ) ) : ?>
 			<p class="ht-note ht-note-red"><i class="ti ti-alert-triangle"></i>
 				<?php esc_html_e( 'Tag Manager is installed on this site. If you already built click tags there — a trigger on tel: links, on zalo.me, on m.me — switching this on records the same click twice, once under your own event name and once as contact_phone. Open your container, check whether such tags exist, and pause either those or this setting. Keep whichever one also fires your Google Ads conversions; this setting does not.', 'horse-tools' ); ?>
 			</p>

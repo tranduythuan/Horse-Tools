@@ -25,6 +25,7 @@ $plurals = array(
 	'th'    => 'nplurals=1; plural=0;',
 	'zh_CN' => 'nplurals=1; plural=0;',
 	'ja'    => 'nplurals=1; plural=0;',
+	'id_ID' => 'nplurals=1; plural=0;',
 	'fr_FR' => 'nplurals=2; plural=(n > 1);',
 	'pt_BR' => 'nplurals=2; plural=(n > 1);',
 	'ru_RU' => 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);',

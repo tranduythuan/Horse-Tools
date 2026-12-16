@@ -3,7 +3,7 @@
  * Plugin Name: Horse Tools
  * Plugin URI: https://github.com/tranduythuan/Horse-Tools
  * Description: All-in-one WordPress toolkit: contact chat button, custom login, media optimisation, SEO index, cleanup and more.
- * Version: 1.3.50
+ * Version: 1.3.51
  * Author: Trần Duy Thuận
  * Author URI: https://tranduythuan.com/
  * Text Domain: horse-tools
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	die( '-1' );
 }
 
-define( 'HORSETOOLS_VERSION', '1.3.50' );
+define( 'HORSETOOLS_VERSION', '1.3.51' );
 define( 'HORSETOOLS_URL', plugin_dir_url( __FILE__ ) );
 define( 'HORSETOOLS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HORSETOOLS_BASE', plugin_basename( __FILE__ ) );
@@ -127,7 +127,7 @@ include( HORSETOOLS_DIR . 'modal/modal.php' );
  * Admin pages that belong to this plugin. Used to scope asset loading.
  */
 function horsetools_current_admin_page() {
-	if ( ! isset( $_GET['page'] ) ) {
+	if ( ! isset( $_GET['page'] ) || ! is_string( $_GET['page'] ) ) {
 		return '';
 	}
 	return sanitize_key( wp_unslash( $_GET['page'] ) );
@@ -155,6 +155,14 @@ function horsetools_customize_enqueue() {
 	// DOMContentLoaded, so head loading is safe. jQuery is declared as a
 	// dependency so it is always present first.
 	wp_enqueue_script( 'horsetools-js', HORSETOOLS_URL . 'link/htadmin.js', array( 'jquery' ), HORSETOOLS_VERSION, false );
+	wp_localize_script(
+		'horsetools-js',
+		'horsetoolsL10n',
+		array(
+			'mediaTitle'  => __( 'Select media', 'horse-tools' ),
+			'mediaButton' => __( 'Use this image', 'horse-tools' ),
+		)
+	);
 	wp_enqueue_style( 'coloris-css', HORSETOOLS_URL . 'link/color/coloris.css', array(), HORSETOOLS_VERSION );
 	wp_enqueue_script( 'coloris-js', HORSETOOLS_URL . 'link/color/coloris.js', array(), HORSETOOLS_VERSION, false );
 }
@@ -179,10 +187,10 @@ window.httab = window.httab || function (evt, tabname) {
 	var x = document.getElementsByClassName('htbox'), i;
 	for (i = 0; i < x.length; i++) { x[i].style.display = 'none'; }
 	var s = document.getElementsByClassName('sotab');
-	for (i = 0; i < s.length; i++) { s[i].className = s[i].className.replace(' sotab-select', ''); }
+	for (i = 0; i < s.length; i++) { s[i].className = s[i].className.replace(/\bsotab-select\b/g, '').trim(); }
 	var pane = document.getElementById(tabname);
 	if (pane) { pane.style.display = 'block'; }
-	if (evt && evt.currentTarget) { evt.currentTarget.className += ' sotab-select'; }
+	if (evt && evt.currentTarget) { evt.currentTarget.className = (evt.currentTarget.className.replace(/\bsotab-select\b/g, '').trim() + ' sotab-select').trim(); }
 	try { localStorage.setItem('htranksel', tabname); } catch (e) {}
 	if (window.jQuery) { jQuery('.ht-dev').each(function () { var ed = jQuery(this).data('CodeMirrorInstance'); if (ed) { ed.refresh(); } }); }
 };
@@ -238,18 +246,24 @@ function horsetools_enqueue_media_uploader() {
 add_action( 'admin_enqueue_scripts', 'horsetools_enqueue_media_uploader' );
 
 function horsetools_enqueue_home() {
-	global $horsetools_notify_options, $horsetools_search_options;
+	global $horsetools_options, $horsetools_extend_options, $horsetools_notify_options, $horsetools_search_options;
 
 	// jQuery used to be enqueued here unconditionally on every front-end page.
 	// link/index.js contains no jQuery at all, and on a block theme that has no
 	// jQuery dependency of its own this plugin was single-handedly adding ~30 KB
-	// to every page — from the plugin whose first tab is "Optimize". The only
-	// front-end feature that still needs it (the search / popup modal below)
-	// declares it as a dependency, which is what pulls it in when switched on.
+	// to every page — from the plugin whose first tab is "Optimize". Only load
+	// link/index.js when a front-end consumer (chat, notify bar, or external
+	// link marker) is active; search modal declares jQuery as its own dependency.
 	// (Lazy-load is now native and the lightbox engines are vanilla JS.)
-	wp_enqueue_script( 'horsetools-index', HORSETOOLS_URL . 'link/index.js', array(), HORSETOOLS_VERSION, true );
+	$need_index = ! empty( $horsetools_options['chat'] )
+		|| ! empty( $horsetools_options['post-out1'] )
+		|| ( ! empty( $horsetools_extend_options['notify'] ) && ! empty( $horsetools_notify_options['notify-notis1'] ) );
 
-	if ( isset( $horsetools_search_options['main-search1'] ) || isset( $horsetools_notify_options['notify-popup1'] ) ) {
+	if ( $need_index ) {
+		wp_enqueue_script( 'horsetools-index', HORSETOOLS_URL . 'link/index.js', array(), HORSETOOLS_VERSION, true );
+	}
+
+	if ( ! empty( $horsetools_extend_options['search'] ) && ! empty( $horsetools_search_options['main-search1'] ) ) {
 		wp_enqueue_script( 'jquery-modal', HORSETOOLS_URL . 'link/jquery-modal.js', array( 'jquery' ), HORSETOOLS_VERSION, true );
 	}
 }
@@ -272,6 +286,7 @@ add_filter( 'plugin_action_links_' . HORSETOOLS_BASE, 'horsetools_settings_about
 function horsetools_migrate_legacy_options() {
 	$groups = array(
 		'settings',
+		'clean_settings',
 		'code_settings',
 		'extend_settings',
 		'fontset_settings',
@@ -286,12 +301,27 @@ function horsetools_migrate_legacy_options() {
 		'debug_settings',
 	);
 
+	if ( ! function_exists( 'horsetools_sanitize_callbacks' ) && file_exists( HORSETOOLS_DIR . 'inc/sanitize.php' ) ) {
+		include_once HORSETOOLS_DIR . 'inc/sanitize.php';
+	}
+	$callbacks = function_exists( 'horsetools_sanitize_callbacks' ) ? horsetools_sanitize_callbacks() : array();
+
 	foreach ( $groups as $group ) {
 		$legacy = get_option( 'foxtool_' . $group, null );
 		if ( null === $legacy ) {
 			continue;
 		}
-		if ( false !== get_option( 'horsetools_' . $group, false ) ) {
+		$new_key = 'horsetools_' . $group;
+		if ( false !== get_option( $new_key, false ) ) {
+			continue;
+		}
+		if ( is_string( $legacy ) ) {
+			$decoded = json_decode( $legacy, true );
+			if ( is_array( $decoded ) ) {
+				$legacy = $decoded;
+			}
+		}
+		if ( ! is_array( $legacy ) ) {
 			continue;
 		}
 		// Run the imported blob through the sanitizer explicitly. add_option()
@@ -299,12 +329,12 @@ function horsetools_migrate_legacy_options() {
 		// register_setting() on admin_init — which has already run by the time
 		// the activation hook fires — so an unsanitized Foxtool blob would
 		// otherwise land in the database verbatim.
-		if ( is_array( $legacy ) && function_exists( 'horsetools_sanitize_settings_array' ) ) {
+		if ( isset( $callbacks[ $new_key ] ) && function_exists( $callbacks[ $new_key ] ) ) {
+			$legacy = call_user_func( $callbacks[ $new_key ], $legacy );
+		} elseif ( function_exists( 'horsetools_sanitize_settings_array' ) ) {
 			$legacy = horsetools_sanitize_settings_array( $legacy );
-		} elseif ( ! is_array( $legacy ) ) {
-			continue;
 		}
-		add_option( 'horsetools_' . $group, $legacy );
+		add_option( $new_key, $legacy );
 	}
 }
 
@@ -376,5 +406,6 @@ add_action( 'admin_init', 'horsetools_housekeeping', 5 );
 function horsetools_deactivation() {
 	wp_clear_scheduled_hook( 'horsetools_scheduled_clean' );
 	wp_clear_scheduled_hook( 'horsetools_tables_sync' );
+	wp_clear_scheduled_hook( 'horsetools_heartbeat_cron' );
 }
 register_deactivation_hook( __FILE__, 'horsetools_deactivation' );

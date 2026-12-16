@@ -95,8 +95,8 @@ function horsetools_add_classic_editor( $actions, $post){
 			'classic' => sprintf(
 				'<a href="%s" aria-label="%s">%s</a>',
 				esc_url( $edit_url ),
-				esc_attr( sprintf(__('Classic editing', 'horse-tools'), $title) ),
-				sprintf(__('Editor classic', 'horse-tools')),
+				esc_attr( __( 'Classic editing', 'horse-tools' ) ),
+				esc_html( __( 'Editor classic', 'horse-tools' ) )
 			),
 		);
 		$edit_offset = array_search( 'edit', array_keys( $actions ), true );
@@ -117,7 +117,7 @@ function horsetools_addbutton_classic() {
 		}
         echo '<script>
             jQuery(document).ready(function($) {
-                var newButton = \'<a href="'. $new_post_url .'" class="page-title-action" style="margin-left:10px;">'. __('Classic Editor', 'horse-tools') .'</a>\';
+                var newButton = \'<a href="' . esc_js( esc_url( $new_post_url ) ) . '" class="page-title-action" style="margin-left:10px;">' . esc_js( esc_html__( 'Classic Editor', 'horse-tools' ) ) . '</a>\';
                 $(".wrap h1").append(newButton);
             });
         </script>';
@@ -176,8 +176,8 @@ function horsetools_copyset_scripts() {
 	if ( empty( $horsetools_options['tool-mana23'] ) || current_user_can( 'manage_options' ) ) {
 		return;
 	}
-	$text = ! empty( $horsetools_options['tool-mana22'] )
-		? $horsetools_options['tool-mana22']
+	$text = ( ! empty( $horsetools_options['tool-mana22'] ) && is_scalar( $horsetools_options['tool-mana22'] ) )
+		? (string) $horsetools_options['tool-mana22']
 		: __( 'You have successfully copied', 'horse-tools' );
 	?>
 	<script>
@@ -201,8 +201,8 @@ function horsetools_remove_appwp_admin(){
 	if (is_array($menu)) {
 		echo '<style>';
 		foreach ($menu as $index => $item) {
-			if (isset($horsetools_options['tool-hiden'. $index])){
-				echo '#'. $item[5] .'{display:none;}';
+			if (isset($horsetools_options['tool-hiden'. $index]) && isset($item[5])){
+				echo '#'. esc_attr($item[5]) .'{display:none;}';
 			}
 		}
 		echo '</style>';
@@ -276,7 +276,7 @@ add_filter('product_cat_edit_form_fields', 'horsetools_tiny_description');
 // xoa mac dinh
 function horsetools_remove_default_category_description(){
     global $current_screen;
-    if ($current_screen->taxonomy == 'category' || $current_screen->taxonomy == 'product_cat') {
+    if ($current_screen && isset($current_screen->taxonomy) && ($current_screen->taxonomy == 'category' || $current_screen->taxonomy == 'product_cat')) {
     echo '<style>textarea#description{display:none}</style>';
     }
 }

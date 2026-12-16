@@ -4,7 +4,7 @@ global $horsetools_options;
 # an admin khoi ho so
 function horsetools_pre_user_hiquery($user_query){
 	global $horsetools_options;
-	if (isset($horsetools_options['horsetools1']) && !empty($horsetools_options['horsetools11'])){
+	if (is_array($horsetools_options) && isset($horsetools_options['horsetools1']) && !empty($horsetools_options['horsetools11']) && is_scalar($horsetools_options['horsetools11'])){
 		$id = intval($horsetools_options['horsetools11']);
 		if ( $id <= 0 ) {
 			return;
@@ -18,7 +18,7 @@ function horsetools_pre_user_hiquery($user_query){
 		// Apply it everywhere instead, and never hide the account from itself
 		// so the user can still edit their own profile.
 		if ( get_current_user_id() !== $id ) {
-			$user_query->query_where .= " AND {$GLOBALS['wpdb']->users}.ID != {$id}";
+			$user_query->query_where .= $GLOBALS['wpdb']->prepare( " AND {$GLOBALS['wpdb']->users}.ID != %d", $id );
 		}
 	}
 }
@@ -66,7 +66,7 @@ function horsetools_display_db_info() {
         $db_type = strpos($db_version, 'MariaDB') !== false ? 'MariaDB' : 'MySQL';
         echo esc_html($db_type) .': <b>'. esc_html($db_version) .'</b>';
     } else {
-        echo __('Does not exist', 'horse-tools');
+        esc_html_e( 'Does not exist', 'horse-tools' );
     }
 }
 # hien thi cac bang dang su dung
@@ -91,9 +91,16 @@ function horsetools_display_wp_tables() {
         echo '<div class="ht-showcsdl">';
         foreach ($tables as $table) {
             $table_name = $table[0];
-            $row_count = $wpdb->get_var("SELECT COUNT(*) FROM $table_name");
+            $safe_table = '`' . str_replace( '`', '``', (string) $table_name ) . '`';
+            $row_count  = $wpdb->get_var( "SELECT COUNT(*) FROM {$safe_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name validated from SHOW TABLES and backtick-quoted
             $table_name_without_prefix = substr($table_name, strlen($wpdb->prefix));
-            $table_size = $wpdb->get_var("SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) as table_size_mb FROM information_schema.tables WHERE table_schema = '" . DB_NAME . "' AND table_name = '$table_name'");
+            $table_size = $wpdb->get_var(
+                $wpdb->prepare(
+                    'SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) as table_size_mb FROM information_schema.tables WHERE table_schema = %s AND table_name = %s',
+                    DB_NAME,
+                    $table_name
+                )
+            );
             
             // Check if the table is not default and has 0 rows
             if (!in_array($table_name_without_prefix, $default_tables) && $row_count == 0) {
@@ -217,7 +224,6 @@ function horsetools_register_custom_admin_color_scheme() {
 }
 add_action('admin_init', 'horsetools_register_custom_admin_color_scheme');
 function horsetools_customskin_admin_css(){
-    global $wp_styles;
     $user_id = get_current_user_id();
     $user_color_scheme = get_user_option('admin_color', $user_id);
     if ($user_color_scheme === 'horse-tools') { ?>
@@ -226,7 +232,6 @@ function horsetools_customskin_admin_css(){
 }
 add_action('admin_head', 'horsetools_customskin_admin_css');
 function horsetools_customskin_adminbar_css(){
-	global $wp_styles;
     $user_id = get_current_user_id();
     $user_color_scheme = get_user_option('admin_color', $user_id);
 	if (is_admin_bar_showing() && $user_color_scheme === 'horse-tools'){ ?>
@@ -244,7 +249,7 @@ function horsetools_del_option_admin() {
     if ( isset($_GET['del']) && $_GET['del'] === 'adminhorsetools' ) {
         check_admin_referer('horsetools_del_hidden_admin');
         $horsetools_options = get_option('horsetools_settings', array());
-        if ( isset($horsetools_options['horsetools2']) ) {
+        if ( is_array($horsetools_options) && isset($horsetools_options['horsetools2']) ) {
             $horsetools_options['horsetools2'] = NULL;
             update_option('horsetools_settings', $horsetools_options);
         }
@@ -252,18 +257,147 @@ function horsetools_del_option_admin() {
 }
 add_action('admin_init', 'horsetools_del_option_admin');
 // add lang va tuy chon lang
-function horsetools_load_textdomain() {
-    global $horsetools_options;
-    if (isset($horsetools_options['lang']) && $horsetools_options['lang'] == 'English') {
-    } elseif (isset($horsetools_options['lang']) && $horsetools_options['lang'] == 'Việt Nam') {
-        load_textdomain('horse-tools', HORSETOOLS_DIR . 'lang/horse-tools-vi.mo');
-    } elseif (isset($horsetools_options['lang']) && $horsetools_options['lang'] == 'Indonesia') {
-		load_textdomain('horse-tools', HORSETOOLS_DIR . 'lang/horse-tools-id_ID.mo');
-    } else {
-        load_plugin_textdomain('horse-tools', false, dirname(HORSETOOLS_BASE) . '/lang/');
-    }
+/**
+ * Return the ordered map of supported plugin language switcher options.
+ *
+ * Keys are stored in horsetools_settings['lang'] (preserving legacy keys
+ * 'Automatic', 'English', 'Việt Nam', and 'Indonesia' for backward compat).
+ *
+ * @return array<string,array{locale:string|null,label:string}>
+ */
+function horsetools_language_options() {
+    return array(
+        'Automatic' => array( 'locale' => null, 'label' => __( 'Automatic', 'horse-tools' ) ),
+        'English'   => array( 'locale' => 'en_US', 'label' => 'English' ),
+        'Việt Nam'  => array( 'locale' => 'vi', 'label' => 'Tiếng Việt (Việt Nam)' ),
+        'Indonesia' => array( 'locale' => 'id_ID', 'label' => 'Bahasa Indonesia (Indonesia)' ),
+        'ar'        => array( 'locale' => 'ar', 'label' => 'العربية (Arabic)' ),
+        'de_DE'     => array( 'locale' => 'de_DE', 'label' => 'Deutsch' ),
+        'es_ES'     => array( 'locale' => 'es_ES', 'label' => 'Español' ),
+        'fr_FR'     => array( 'locale' => 'fr_FR', 'label' => 'Français' ),
+        'hi_IN'     => array( 'locale' => 'hi_IN', 'label' => 'हिन्दी' ),
+        'ja'        => array( 'locale' => 'ja', 'label' => '日本語' ),
+        'pt_BR'     => array( 'locale' => 'pt_BR', 'label' => 'Português (Brasil)' ),
+        'ru_RU'     => array( 'locale' => 'ru_RU', 'label' => 'Русский' ),
+        'th'        => array( 'locale' => 'th', 'label' => 'ไทย' ),
+        'zh_CN'     => array( 'locale' => 'zh_CN', 'label' => '简体中文' ),
+    );
 }
-add_action('plugins_loaded', 'horsetools_load_textdomain');
+
+/**
+ * Return the pure non-translatable map of language switcher keys/aliases to WP locales.
+ *
+ * Kept free of __() calls so early hooks (plugins_loaded, plugin_locale)
+ * can resolve locales without triggering WP 6.7+ JIT translation loading.
+ *
+ * @return array<string,string>
+ */
+function horsetools_locale_map() {
+    return array(
+        'Automatic' => '',
+        'English'   => 'en_US',
+        'en_US'     => 'en_US',
+        'Việt Nam'  => 'vi',
+        'vi'        => 'vi',
+        'Indonesia' => 'id_ID',
+        'id_ID'     => 'id_ID',
+        'ar'        => 'ar',
+        'de_DE'     => 'de_DE',
+        'es_ES'     => 'es_ES',
+        'fr_FR'     => 'fr_FR',
+        'hi_IN'     => 'hi_IN',
+        'ja'        => 'ja',
+        'pt_BR'     => 'pt_BR',
+        'ru_RU'     => 'ru_RU',
+        'th'        => 'th',
+        'zh_CN'     => 'zh_CN',
+    );
+}
+
+/**
+ * Resolve a stored language switcher value (or direct locale alias) to a WP locale.
+ *
+ * @param mixed $lang Stored option value.
+ * @return string Locale code (e.g. 'en_US', 'vi', 'id_ID', 'ja') or '' for Automatic/unknown.
+ */
+function horsetools_resolve_locale( $lang ) {
+    if ( ! is_scalar( $lang ) ) {
+        return '';
+    }
+    $lang = trim( (string) $lang );
+    if ( '' === $lang || 'Automatic' === $lang ) {
+        return '';
+    }
+    $map = horsetools_locale_map();
+    return isset( $map[ $lang ] ) ? $map[ $lang ] : '';
+}
+
+/**
+ * Read the currently configured plugin language option safely.
+ *
+ * @return string
+ */
+function horsetools_get_selected_language() {
+    global $horsetools_options;
+    if ( is_array( $horsetools_options ) && array_key_exists( 'lang', $horsetools_options ) ) {
+        return is_scalar( $horsetools_options['lang'] ) ? (string) $horsetools_options['lang'] : '';
+    }
+    if ( function_exists( 'get_option' ) ) {
+        $opts = get_option( 'horsetools_settings', array() );
+        if ( is_array( $opts ) && isset( $opts['lang'] ) ) {
+            return is_scalar( $opts['lang'] ) ? (string) $opts['lang'] : '';
+        }
+    }
+    return '';
+}
+
+function horsetools_filter_plugin_locale( $locale, $domain ) {
+    if ( 'horse-tools' !== $domain ) {
+        return $locale;
+    }
+    $lang = horsetools_get_selected_language();
+    if ( 'English' === $lang || 'en_US' === $lang ) {
+        return 'en_US';
+    }
+    $resolved = horsetools_resolve_locale( $lang );
+    return '' !== $resolved ? $resolved : $locale;
+}
+add_filter( 'plugin_locale', 'horsetools_filter_plugin_locale', 10, 2 );
+
+function horsetools_filter_override_load_textdomain( $override, $domain, $mofile = '' ) {
+    if ( 'horse-tools' !== $domain ) {
+        return $override;
+    }
+    $lang = horsetools_get_selected_language();
+    if ( 'English' === $lang || 'en_US' === $lang ) {
+        return true;
+    }
+    return $override;
+}
+add_filter( 'override_load_textdomain', 'horsetools_filter_override_load_textdomain', 10, 3 );
+
+function horsetools_load_textdomain() {
+    $lang = horsetools_get_selected_language();
+    if ( 'English' === $lang || 'en_US' === $lang ) {
+        if ( function_exists( 'unload_textdomain' ) ) {
+            unload_textdomain( 'horse-tools' );
+        }
+        return;
+    }
+    $locale = horsetools_resolve_locale( $lang );
+    if ( '' !== $locale ) {
+        $mo_file = HORSETOOLS_DIR . 'lang/horse-tools-' . $locale . '.mo';
+        if ( file_exists( $mo_file ) ) {
+            if ( function_exists( 'unload_textdomain' ) ) {
+                unload_textdomain( 'horse-tools' );
+            }
+            load_textdomain( 'horse-tools', $mo_file );
+            return;
+        }
+    }
+    load_plugin_textdomain( 'horse-tools', false, dirname( HORSETOOLS_BASE ) . '/lang/' );
+}
+add_action( 'plugins_loaded', 'horsetools_load_textdomain' );
 
 
 

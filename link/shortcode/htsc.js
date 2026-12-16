@@ -39,11 +39,14 @@
 			var box = cb.closest('.ht-copy');
 			var text = box ? box.getAttribute('data-copy') : '';
 			var mark = function () { cb.classList.add('done'); setTimeout(function () { cb.classList.remove('done'); }, 1200); };
-			if (navigator.clipboard && navigator.clipboard.writeText) {
-				navigator.clipboard.writeText(text).then(mark);
-			} else {
+			var fallbackCopy = function () {
 				var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
 				ta.select(); try { document.execCommand('copy'); mark(); } catch (x) {} document.body.removeChild(ta);
+			};
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(text).then(mark, fallbackCopy);
+			} else {
+				fallbackCopy();
 			}
 			return;
 		}
@@ -67,16 +70,37 @@
 		var els = document.querySelectorAll('.ht-countdown');
 		if (!els.length) { return; }
 		var L = window.horsetoolsCdLabels || { d: 'days', h: 'hrs', m: 'min', s: 'sec', done: 'Time is up' };
-		function cell(v, label) { return '<span class="ht-cd-cell"><b>' + pad(v) + '</b><span>' + label + '</span></span>'; }
+		function makeCell(v, label) {
+			var wrap = document.createElement('span');
+			wrap.className = 'ht-cd-cell';
+			var b = document.createElement('b');
+			b.textContent = pad(v);
+			var s = document.createElement('span');
+			s.textContent = label;
+			wrap.appendChild(b);
+			wrap.appendChild(s);
+			return wrap;
+		}
 		function tick() {
 			var now = Date.now();
 			els.forEach(function (el) {
 				var target = parseInt(el.getAttribute('data-ts'), 10);
 				if (!target) { return; }
 				var diff = Math.floor((target - now) / 1000);
-				if (diff <= 0) { el.classList.add('done'); el.innerHTML = '<span>' + (el.getAttribute('data-done') || L.done) + '</span>'; return; }
+				if (diff <= 0) {
+					el.classList.add('done');
+					var doneSpan = document.createElement('span');
+					doneSpan.textContent = el.getAttribute('data-done') || L.done;
+					el.textContent = '';
+					el.appendChild(doneSpan);
+					return;
+				}
 				var d = Math.floor(diff / 86400), h = Math.floor((diff % 86400) / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
-				el.innerHTML = cell(d, L.d) + cell(h, L.h) + cell(m, L.m) + cell(s, L.s);
+				el.textContent = '';
+				el.appendChild(makeCell(d, L.d));
+				el.appendChild(makeCell(h, L.h));
+				el.appendChild(makeCell(m, L.m));
+				el.appendChild(makeCell(s, L.s));
 			});
 		}
 		tick();

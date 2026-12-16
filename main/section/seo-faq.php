@@ -1,12 +1,12 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 global $horsetools_options; ?>
-<h3><i class="ti ti-help-circle"></i> <?php _e( 'FAQ schema (rich results)', 'horse-tools' ) ?></h3>
+<h3><i class="ti ti-help-circle"></i> <?php esc_html_e( 'FAQ schema (rich results)', 'horse-tools' ); ?></h3>
 	<?php horsetools_toggle( 'faq-schema1', __( 'Publish FAQ schema automatically from the FAQ section in a post', 'horse-tools' ), array(
 		'tab'     => 'SEO',
 		'section' => 'FAQ schema',
 	) ); ?>
-	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e( 'Reads the “frequently asked questions” part your posts already have — a heading that names the section, then one heading per question with its answer below — and publishes the matching JSON-LD so Google can show them as FAQ rich results. Nothing in your posts is changed. If another SEO plugin already publishes FAQ schema for a post, Horse Tools stays out of the way.', 'horse-tools' ); ?></p>
+	<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Reads the “frequently asked questions” part your posts already have — a heading that names the section, then one heading per question with its answer below — and publishes the matching JSON-LD so Google can show them as FAQ rich results. Nothing in your posts is changed. If another SEO plugin already publishes FAQ schema for a post, Horse Tools stays out of the way.', 'horse-tools' ); ?></p>
 
 	<?php horsetools_toggle( 'faq-pages', __( 'Apply to Pages as well, not just Posts', 'horse-tools' ), array(
 		'tab'     => 'SEO',
@@ -54,8 +54,8 @@ global $horsetools_options; ?>
 	) ); ?>
 
 	<p class="ht-field" data-ht-parent="ht-main-faq-schema1">
-		<button type="button" class="ht-priv-btn" id="ht-faq-scan"><i class="ti ti-scan"></i> <?php _e( 'Scan the whole site', 'horse-tools' ); ?></button>
-		<button type="button" class="ht-priv-btn" id="ht-faq-flush"><i class="ti ti-refresh"></i> <?php _e( 'Clear cache & re-read', 'horse-tools' ); ?></button>
+		<button type="button" class="ht-priv-btn" id="ht-faq-scan"><i class="ti ti-scan"></i> <?php esc_html_e( 'Scan the whole site', 'horse-tools' ); ?></button>
+		<button type="button" class="ht-priv-btn" id="ht-faq-flush"><i class="ti ti-refresh"></i> <?php esc_html_e( 'Clear cache & re-read', 'horse-tools' ); ?></button>
 	</p>
 	<div id="ht-faq-scanout" class="ht-note" style="display:none"></div>
 	<script>

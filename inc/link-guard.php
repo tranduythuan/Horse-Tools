@@ -98,6 +98,43 @@ function horsetools_link_guard_allowed() {
 }
 
 /**
+ * Parse attributes from an opening tag's attribute string outside quotes.
+ *
+ * @param string $attrs
+ * @return array<string,array{val:string,offset:int,len:int}>
+ */
+function horsetools_link_guard_parse_attrs( $attrs ) {
+	$out = array();
+	$re  = '~\G((?:\s+|/)*)(?:([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?|"[^"]*"|\'[^\']*\'|[^\s"\'<>]+)~';
+	if ( ! preg_match_all( $re, (string) $attrs, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+		return $out;
+	}
+	foreach ( $matches as $m ) {
+		if ( empty( $m[2][0] ) || -1 === $m[2][1] ) {
+			continue;
+		}
+		$name = strtolower( $m[2][0] );
+		$val  = '';
+		if ( isset( $m[3] ) && -1 !== $m[3][1] ) {
+			$val = $m[3][0];
+		} elseif ( isset( $m[4] ) && -1 !== $m[4][1] ) {
+			$val = $m[4][0];
+		} elseif ( isset( $m[5] ) && -1 !== $m[5][1] ) {
+			$val = $m[5][0];
+		}
+		if ( ! isset( $out[ $name ] ) ) {
+			$lead         = isset( $m[1][0] ) ? strlen( $m[1][0] ) : 0;
+			$out[ $name ] = array(
+				'val'    => $val,
+				'offset' => $m[0][1] + $lead,
+				'len'    => strlen( $m[0][0] ) - $lead,
+			);
+		}
+	}
+	return $out;
+}
+
+/**
  * Does this opening-tag attribute string point somewhere unapproved?
  *
  * @param string             $attrs
@@ -105,10 +142,11 @@ function horsetools_link_guard_allowed() {
  * @return bool
  */
 function horsetools_link_guard_hit( $attrs, array $allowed ) {
-	if ( ! preg_match( '~\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $attrs, $m ) ) {
+	$parsed = horsetools_link_guard_parse_attrs( $attrs );
+	if ( ! isset( $parsed['href'] ) ) {
 		return false;
 	}
-	$href = html_entity_decode( '' !== $m[1] ? $m[1] : ( isset( $m[2] ) && '' !== $m[2] ? $m[2] : ( isset( $m[3] ) ? $m[3] : '' ) ), ENT_QUOTES );
+	$href = html_entity_decode( $parsed['href']['val'], ENT_QUOTES );
 	$host = horsetools_link_host( $href );
 	// '' covers everything that is not an outbound web link at all: a relative
 	// path, an anchor on the page, mailto:, tel:, javascript:. None of those are
@@ -123,17 +161,21 @@ function horsetools_link_guard_hit( $attrs, array $allowed ) {
  * @return string
  */
 function horsetools_link_guard_nofollow_tag( $tag ) {
-	if ( preg_match( '~\brel\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $tag, $m ) ) {
-		$rel = '' !== $m[1] ? $m[1] : ( isset( $m[2] ) && '' !== $m[2] ? $m[2] : ( isset( $m[3] ) ? $m[3] : '' ) );
+	$inner  = substr( $tag, 2, -1 );
+	$parsed = horsetools_link_guard_parse_attrs( $inner );
+	if ( isset( $parsed['rel'] ) ) {
+		$rel = html_entity_decode( $parsed['rel']['val'], ENT_QUOTES );
 		if ( preg_match( '~\bnofollow\b~i', $rel ) ) {
 			return $tag;
 		}
-		$new = trim( $rel . ' nofollow' );
-		return str_replace( $m[0], 'rel="' . esc_attr( $new ) . '"', $tag );
+		$new      = trim( $rel . ' nofollow' );
+		$replaced = substr_replace( $inner, 'rel="' . esc_attr( $new ) . '"', $parsed['rel']['offset'], $parsed['rel']['len'] );
+		return '<a' . $replaced . '>';
 	}
 	// No rel at all: add one just before the closing bracket, keeping any
 	// self-closing slash where it was.
-	return preg_replace( '~\s*(/?)>$~', ' rel="nofollow"$1>', $tag, 1 );
+	$out = preg_replace( '~\s*(/?)>$~', ' rel="nofollow"$1>', $tag, 1 );
+	return is_string( $out ) ? $out : $tag;
 }
 
 /**
@@ -155,25 +197,29 @@ function horsetools_link_guard_apply( $html ) {
 	if ( 'strip' === horsetools_link_guard_mode() ) {
 		// Replace the whole element with the words that were inside it. The link
 		// stops existing; the sentence still reads.
-		$html = preg_replace_callback(
-			'~<a\b([^>]*)>(.*?)</a>~is',
+		$stripped = preg_replace_callback(
+			'~<a\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>(.*?)</a>~is',
 			function ( $m ) use ( $allowed ) {
 				return horsetools_link_guard_hit( $m[1], $allowed ) ? $m[2] : $m[0];
 			},
 			$html
 		);
+		if ( is_string( $stripped ) ) {
+			$html = $stripped;
+		}
 		// An anchor with no closing tag never matched above. Injected markup is
 		// exactly where those turn up, so the weaker measure is applied to
 		// whatever is left rather than letting it through untouched.
 	}
 
-	return preg_replace_callback(
-		'~<a\b([^>]*)>~i',
+	$out = preg_replace_callback(
+		'~<a\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>~i',
 		function ( $m ) use ( $allowed ) {
 			return horsetools_link_guard_hit( $m[1], $allowed ) ? horsetools_link_guard_nofollow_tag( $m[0] ) : $m[0];
 		},
 		$html
 	);
+	return is_string( $out ) ? $out : $html;
 }
 
 /**

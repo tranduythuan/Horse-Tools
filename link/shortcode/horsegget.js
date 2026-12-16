@@ -17,8 +17,20 @@ document.addEventListener("DOMContentLoaded", function () {
 	// Reveal/navigate to the download target safely: block dangerous schemes and
 	// build the link with the DOM (textContent, not innerHTML) so a URL can never
 	// be interpreted as HTML. Defence in depth — the server already esc_url_raw's it.
+	const setButtonTimer = (button, label, secs) => {
+		button.textContent = "";
+		button.appendChild(document.createTextNode((label || "") + " "));
+		const b = document.createElement("b");
+		b.textContent = String(secs);
+		button.appendChild(b);
+		button.appendChild(document.createTextNode(" s"));
+	};
+
+	const normScheme = (u) => String(u || "").replace(/[\x00-\x20]+/g, "");
+
 	const htGgetShow = (button, fileLink, showLinkOnly) => {
-		if (/^\s*(javascript|data|vbscript):/i.test(fileLink)) { return; }
+		const cleanScheme = normScheme(fileLink);
+		if (!fileLink || !cleanScheme || /^(javascript|data|vbscript):/i.test(cleanScheme)) { return; }
 		if (showLinkOnly) {
 			const a = document.createElement("a");
 			a.href = fileLink;
@@ -36,18 +48,19 @@ document.addEventListener("DOMContentLoaded", function () {
 	
     const initTimer = (button) => {
         if (button.classList.contains("timer")) return; 
-        let timer = parseInt(button.dataset.timer);
+        let timer = parseInt(button.dataset.timer, 10);
+        if (isNaN(timer) || timer < 0) { timer = 0; }
         const fileLink = decodeBase64(button.dataset.link);
         const showLinkOnly = button.dataset.window === "true";
 		button.classList.remove("horsegetskin");
         button.classList.add("horsegetshow");
         button.classList.add("timer");
-        button.innerHTML = `${waitingText} <b>${timer}</b> s`;
+        setButtonTimer(button, waitingText, timer);
         const initCounter = setInterval(() => {
             if (!pageVisible) return;
             if (timer > 0) {
                 timer--;
-                button.innerHTML = `${waitingText} <b>${timer}</b> s`;
+                setButtonTimer(button, waitingText, timer);
                 timers.set(button, { interval: initCounter, remainingTime: timer });
             } else {
                 clearInterval(initCounter);
@@ -66,13 +79,13 @@ document.addEventListener("DOMContentLoaded", function () {
     const resumeTimers = () => {
         timers.forEach((timerInfo, button) => {
             let remainingTime = timerInfo.remainingTime;
-            button.innerHTML = `${continueText} <b>${remainingTime}</b> s`;
+            setButtonTimer(button, continueText, remainingTime);
             const resumeCounter = setInterval(() => {
                 if (!pageVisible) return; 
 
                 if (remainingTime > 0) {
                     remainingTime--;
-                    button.innerHTML = `${continueText} <b>${remainingTime}</b> s`;
+                    setButtonTimer(button, continueText, remainingTime);
                     timers.set(button, { interval: resumeCounter, remainingTime: remainingTime }); 
                 } else {
                     clearInterval(resumeCounter);
@@ -98,6 +111,10 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     downloadButtons.forEach(button => {
         button.addEventListener("click", (event) => {
+            const rawHref = (button.getAttribute("href") || "").trim();
+            if (!rawHref || rawHref === "#" || rawHref === "void(0);" || /^(javascript|data|vbscript):/i.test(normScheme(rawHref))) {
+                event.preventDefault();
+            }
             if (!button.classList.contains("disable-timer")) {
                 initTimer(button);
             }

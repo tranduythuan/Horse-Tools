@@ -13,9 +13,10 @@ require_once HORSETOOLS_DIR . 'inc/snippet-store.php';
  * reading — it never grants more than was asked for.
  */
 function horsetools_user_meets_role( $required_role ) {
-    if ( ! is_user_logged_in() ) {
+    if ( ! is_user_logged_in() || ! is_scalar( $required_role ) ) {
         return false;
     }
+    $required_role = (string) $required_role;
     if ( current_user_can( 'manage_options' ) ) {
         return true;
     }
@@ -50,15 +51,15 @@ function horsetools_user_meets_role( $required_role ) {
 if (isset($horsetools_shortcode_options['shortcode-s1'])){
 function horsetools_content_pro($atts, $content = null) {
     global $horsetools_shortcode_options;
-    $roleuser = !empty($horsetools_shortcode_options['shortcode-s11']) ? sanitize_key($horsetools_shortcode_options['shortcode-s11']) : 'subscriber';
-    $locked_content = !empty($horsetools_shortcode_options['shortcode-s12']) ? wp_kses_post($horsetools_shortcode_options['shortcode-s12']) : __('This content is locked! You need to log in to view', 'horse-tools');
+    $roleuser = (!empty($horsetools_shortcode_options['shortcode-s11']) && is_scalar($horsetools_shortcode_options['shortcode-s11'])) ? sanitize_key((string) $horsetools_shortcode_options['shortcode-s11']) : 'subscriber';
+    $locked_content = (!empty($horsetools_shortcode_options['shortcode-s12']) && is_scalar($horsetools_shortcode_options['shortcode-s12'])) ? wp_kses_post((string) $horsetools_shortcode_options['shortcode-s12']) : __('This content is locked! You need to log in to view', 'horse-tools');
     // shortcode-s11 holds a ROLE slug, so it must be compared against the
     // user's roles — not passed to current_user_can(), which expects a
     // capability. The old form happened to work only for a user whose role
     // slug matched exactly, so with the default "subscriber" an Editor was
     // denied content that was meant for "subscriber and above".
     if ( horsetools_user_meets_role( $roleuser ) ) {
-        return '<div>'. do_shortcode($content) .'</div>';
+        return '<div>'. do_shortcode( is_scalar( $content ) ? (string) $content : '' ) .'</div>';
     } else {
         return '<div class="ht-vip">' . $locked_content . '</div><style>.ht-vip{box-sizing: border-box;background: #ffb9905c;border: 1px solid #ff7829bf;padding: 30px;border-radius: 5px;font-weight: bold;color: #e35602}</style>';
     }
@@ -69,7 +70,7 @@ add_shortcode('vip', 'horsetools_content_pro');
 if (isset($horsetools_shortcode_options['shortcode-s2'])){
 function horsetools_sign_shortcode(){
 	global $horsetools_shortcode_options;
-	$shortcode_s21 = !empty($horsetools_shortcode_options['shortcode-s21']) ? $horsetools_shortcode_options['shortcode-s21'] : '';
+	$shortcode_s21 = ( ! empty( $horsetools_shortcode_options['shortcode-s21'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s21'] ) ) ? wp_kses_post( (string) $horsetools_shortcode_options['shortcode-s21'] ) : '';
     return '<div>'. do_shortcode(wpautop($shortcode_s21)) .'</div>'; 
 }
 add_shortcode('sign', 'horsetools_sign_shortcode');
@@ -79,7 +80,7 @@ if (isset($horsetools_shortcode_options['shortcode-s3'])){
 // titday
 function horsetools_dateday_shortcode(){
 	global $horsetools_shortcode_options;
-	if(isset($horsetools_shortcode_options['shortcode-s31']) && $horsetools_shortcode_options['shortcode-s31'] == 'EN'){
+	if(isset($horsetools_shortcode_options['shortcode-s31']) && is_scalar($horsetools_shortcode_options['shortcode-s31']) && $horsetools_shortcode_options['shortcode-s31'] == 'EN'){
 	$date = date_i18n('Y/m/d');	
 	} else {
     $date = date_i18n('d/m/Y');
@@ -90,7 +91,7 @@ add_shortcode('titday', 'horsetools_dateday_shortcode');
 // titmoth
 function horsetools_datemonth_shortcode(){
 	global $horsetools_shortcode_options;
-	if(isset($horsetools_shortcode_options['shortcode-s31']) && $horsetools_shortcode_options['shortcode-s31'] == 'EN'){
+	if(isset($horsetools_shortcode_options['shortcode-s31']) && is_scalar($horsetools_shortcode_options['shortcode-s31']) && $horsetools_shortcode_options['shortcode-s31'] == 'EN'){
 	$date = date_i18n('Y/m');	
 	} else {
     $date = date_i18n('m/Y');
@@ -109,37 +110,50 @@ add_shortcode('tityear', 'horsetools_dateyear_shortcode');
 if (isset($horsetools_shortcode_options['shortcode-s4'])){
 function horsetools_gget_shortcode($atts, $content = null) {
 	global $horsetools_shortcode_options;
-	$time = !empty($horsetools_shortcode_options['shortcode-s41']) ? absint($horsetools_shortcode_options['shortcode-s41']) : '10';
+	$time = (!empty($horsetools_shortcode_options['shortcode-s41']) && is_scalar($horsetools_shortcode_options['shortcode-s41'])) ? absint($horsetools_shortcode_options['shortcode-s41']) : '10';
 	$win = isset($horsetools_shortcode_options['shortcode-s4a']) ? 'true' : 'false';
     $atts = shortcode_atts(
         array(
-            'url' => '', 
-			'aff' => 'javascript:void(0);', 
-            'timer' => $time,     
-            'window' => $win,  
+            'url'    => '',
+            'aff'    => '#',
+            'timer'  => $time,
+            'window' => $win,
         ),
         $atts,
         'gget'
     );
-    if (empty($content)) {
-        $content = __('Download', 'horse-tools');
+    if ( ! is_scalar( $content ) || '' === (string) $content ) {
+        $content = __( 'Download', 'horse-tools' );
+    } else {
+        $content = (string) $content;
     }
-	$target_attr = !empty($atts['aff']) && $atts['aff'] !== 'javascript:void(0);' ? ' target="_blank"' : '';
+    if ( ! wp_style_is( 'horsegget', 'registered' ) ) {
+        wp_register_style( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.css', array(), HORSETOOLS_VERSION );
+        wp_register_script( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.js', array(), HORSETOOLS_VERSION, true );
+    }
+    wp_enqueue_style( 'horsegget' );
+    wp_enqueue_script( 'horsegget' );
+    $raw_aff     = is_scalar( $atts['aff'] ) ? (string) $atts['aff'] : '#';
+    $raw_url     = is_scalar( $atts['url'] ) ? (string) $atts['url'] : '';
+    $raw_timer   = is_scalar( $atts['timer'] ) ? (string) $atts['timer'] : (string) $time;
+    $raw_window  = is_scalar( $atts['window'] ) ? (string) $atts['window'] : $win;
+    $safe_aff    = esc_url( $raw_aff );
+    $target_attr = ( '' !== $safe_aff && '#' !== $raw_aff && 'javascript:void(0);' !== $raw_aff ) ? ' target="_blank" rel="noopener noreferrer"' : '';
     ob_start();
     ?>
-    <div class="horseggetpro" data-secon="<?php _e('Please wait', 'horse-tools'); ?>" data-next="<?php _e('Continue', 'horse-tools'); ?>">
+    <div class="horseggetpro" data-secon="<?php esc_attr_e( 'Please wait', 'horse-tools' ); ?>" data-next="<?php esc_attr_e( 'Continue', 'horse-tools' ); ?>">
         <a class="horsegget horsegetskin"
 		   <?php // esc_url, not esc_attr: esc_attr stops attribute breakout but
 		         // happily passes javascript:, and this value comes from a
 		         // shortcode attribute in post content, i.e. from any Author. ?>
-		   href="<?php echo esc_url($atts['aff']); ?>"
+		   href="<?php echo $safe_aff ? $safe_aff : '#'; ?>"
 		   <?php echo $target_attr; ?>
-           data-timer="<?php echo esc_attr($atts['timer']); ?>" 
+           data-timer="<?php echo esc_attr($raw_timer); ?>" 
            <?php // esc_url_raw restricts the download target to http/https before it is
                  // base64-encoded, so an Author cannot smuggle a javascript:/data: URL
                  // past kses into the client-side link builder (which is XSS-hardened too). ?>
-           data-link="<?php echo base64_encode( esc_url_raw( $atts['url'], array( 'http', 'https' ) ) ); ?>"  
-           data-window="<?php echo esc_attr($atts['window']); ?>">
+           data-link="<?php echo base64_encode( esc_url_raw( $raw_url, array( 'http', 'https' ) ) ); ?>"  
+           data-window="<?php echo esc_attr($raw_window); ?>">
            <span class="ggettext"><svg xmlns="http://www.w3.org/2000/svg" width="25px" height="25px" viewBox="0 0 512 512"><path fill="currentColor" d="M376 160H272v153.37l52.69-52.68a16 16 0 0 1 22.62 22.62l-80 80a16 16 0 0 1-22.62 0l-80-80a16 16 0 0 1 22.62-22.62L240 313.37V160H136a56.06 56.06 0 0 0-56 56v208a56.06 56.06 0 0 0 56 56h240a56.06 56.06 0 0 0 56-56V216a56.06 56.06 0 0 0-56-56ZM272 48a16 16 0 0 0-32 0v112h32Z"/></svg> <?php echo esc_html($content); ?></span>
         </a>
     </div>
@@ -149,17 +163,25 @@ function horsetools_gget_shortcode($atts, $content = null) {
 }
 add_shortcode('gget', 'horsetools_gget_shortcode');
 function horsetools_gget_enqueue() {
-	wp_enqueue_style( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.css', array(), HORSETOOLS_VERSION);
-	wp_enqueue_script( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.js', array(), HORSETOOLS_VERSION, true);
+	wp_register_style( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.css', array(), HORSETOOLS_VERSION );
+	wp_register_script( 'horsegget', HORSETOOLS_URL . 'link/shortcode/horsegget.js', array(), HORSETOOLS_VERSION, true );
 }
 add_action('wp_enqueue_scripts', 'horsetools_gget_enqueue');
 function horsetools_gget_shortcode_css(){
 	global $horsetools_shortcode_options;
-	$colorbg = !empty($horsetools_shortcode_options['shortcode-s42']) ? '--ggetcolor:'. horsetools_css_color($horsetools_shortcode_options['shortcode-s42']) .';' : NULL;
-	$colorbo = !empty($horsetools_shortcode_options['shortcode-s43']) && !empty($horsetools_shortcode_options['shortcode-s44']) ? 'a.horsegget.horsegetskin {border-bottom:'. horsetools_css_number($horsetools_shortcode_options['shortcode-s44']) .'px solid '. horsetools_css_color($horsetools_shortcode_options['shortcode-s43']) .' !important;}' : NULL;
-	$borderru = !empty($horsetools_shortcode_options['shortcode-s45']) ? '--ggetborra:'. horsetools_css_number($horsetools_shortcode_options['shortcode-s45']) .'px;' : NULL;
-	$center = isset($horsetools_shortcode_options['shortcode-s4b']) ? '.horseggetpro {text-align:center !important;}' : NULL;
-	echo '<style>:root{'. $colorbg . $borderru .'}'. $colorbo . $center .'</style>';
+	$c42      = ( ! empty( $horsetools_shortcode_options['shortcode-s42'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s42'] ) ) ? horsetools_css_color( $horsetools_shortcode_options['shortcode-s42'] ) : '';
+	$c43      = ( ! empty( $horsetools_shortcode_options['shortcode-s43'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s43'] ) ) ? horsetools_css_color( $horsetools_shortcode_options['shortcode-s43'] ) : '';
+	$n44      = ( ! empty( $horsetools_shortcode_options['shortcode-s44'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s44'] ) ) ? horsetools_css_number( $horsetools_shortcode_options['shortcode-s44'] ) : '';
+	$n45      = ( ! empty( $horsetools_shortcode_options['shortcode-s45'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s45'] ) ) ? horsetools_css_number( $horsetools_shortcode_options['shortcode-s45'] ) : '';
+	$colorbg  = '' !== $c42 ? '--ggetcolor:' . $c42 . ';' : '';
+	$borderru = '' !== $n45 ? '--ggetborra:' . $n45 . 'px;' : '';
+	$root     = ( '' !== $colorbg || '' !== $borderru ) ? ':root{' . $colorbg . $borderru . '}' : '';
+	$colorbo  = ( '' !== $c43 && '' !== $n44 ) ? 'a.horsegget.horsegetskin {border-bottom:' . $n44 . 'px solid ' . $c43 . ' !important;}' : '';
+	$center   = isset( $horsetools_shortcode_options['shortcode-s4b'] ) ? '.horseggetpro {text-align:center !important;}' : '';
+	$css      = $root . $colorbo . $center;
+	if ( '' !== $css ) {
+		echo '<style>' . $css . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitized via horsetools_css_color()/horsetools_css_number().
+	}
 }
 add_action('wp_head', 'horsetools_gget_shortcode_css');
 }
@@ -193,9 +215,10 @@ if ( isset( $horsetools_shortcode_options['shortcode-s5'] ) ) {
 
 		// Accept "ti-heart" or "heart"; keep only a safe slug. An unknown slug
 		// simply renders nothing rather than breaking the page.
-		$name = strtolower( trim( (string) $atts['name'] ) );
-		$name = preg_replace( '/^ti-/', '', $name );
-		$name = preg_replace( '/[^a-z0-9-]/', '', $name );
+		$raw_name = is_scalar( $atts['name'] ) ? (string) $atts['name'] : '';
+		$name     = strtolower( trim( $raw_name ) );
+		$name     = preg_replace( '/^ti-/', '', $name );
+		$name     = preg_replace( '/[^a-z0-9-]/', '', $name );
 		if ( '' === $name ) {
 			return '';
 		}
@@ -205,26 +228,30 @@ if ( isset( $horsetools_shortcode_options['shortcode-s5'] ) ) {
 		// the_content) makes WordPress print it in the footer.
 		wp_enqueue_style( 'horsetools-tabler' );
 
-		$classes = 'ti ti-' . $name;
-		if ( '' !== $atts['spin'] && '0' !== $atts['spin'] && 'false' !== $atts['spin'] ) {
+		$classes  = 'ti ti-' . $name;
+		$raw_spin = is_scalar( $atts['spin'] ) ? (string) $atts['spin'] : '';
+		if ( '' !== $raw_spin && '0' !== $raw_spin && 'false' !== $raw_spin ) {
 			$classes .= ' ht-icon-spin';
 		}
-		if ( '' !== trim( (string) $atts['class'] ) ) {
-			$extra = array_filter( array_map( 'sanitize_html_class', preg_split( '/\s+/', trim( (string) $atts['class'] ) ) ) );
+		$raw_class = is_scalar( $atts['class'] ) ? trim( (string) $atts['class'] ) : '';
+		if ( '' !== $raw_class ) {
+			$extra = array_filter( array_map( 'sanitize_html_class', preg_split( '/\s+/', $raw_class ) ) );
 			if ( $extra ) {
 				$classes .= ' ' . implode( ' ', $extra );
 			}
 		}
 
-		$style = '';
-		if ( '' !== $atts['size'] ) {
-			$px = (int) $atts['size'];
+		$style    = '';
+		$raw_size = is_scalar( $atts['size'] ) ? (string) $atts['size'] : '';
+		if ( '' !== $raw_size ) {
+			$px = (int) $raw_size;
 			if ( $px > 0 && $px <= 400 ) {
 				$style .= 'font-size:' . $px . 'px;';
 			}
 		}
-		if ( '' !== $atts['color'] ) {
-			$color = horsetools_css_color( $atts['color'] );
+		$raw_color = is_scalar( $atts['color'] ) ? (string) $atts['color'] : '';
+		if ( '' !== $raw_color ) {
+			$color = horsetools_css_color( $raw_color );
 			if ( '' !== $color ) {
 				$style .= 'color:' . $color . ';';
 			}
@@ -232,7 +259,7 @@ if ( isset( $horsetools_shortcode_options['shortcode-s5'] ) ) {
 
 		// Decorative by default (aria-hidden); given a label it becomes an
 		// image with an accessible name for screen readers.
-		$label = trim( (string) $atts['label'] );
+		$label = is_scalar( $atts['label'] ) ? trim( (string) $atts['label'] ) : '';
 		$a11y  = ( '' !== $label )
 			? ' role="img" aria-label="' . esc_attr( $label ) . '"'
 			: ' aria-hidden="true"';
@@ -330,7 +357,7 @@ function horsetools_condition_passes( array $c ) {
 function horsetools_render_snippet( $slug, $atts ) {
 	// One record, not the whole store. A page with three snippets on it used to
 	// unserialise every snippet on the site three times over.
-	$slug = sanitize_key( $slug );
+	$slug = is_scalar( $slug ) ? sanitize_key( (string) $slug ) : '';
 	$s    = '' !== $slug ? horsetools_snip_read( $slug ) : null;
 	if ( ! $s ) {
 		return '';
@@ -339,12 +366,12 @@ function horsetools_render_snippet( $slug, $atts ) {
 		return '';
 	}
 	if ( ! horsetools_condition_passes( array(
-		'device'    => isset( $s['device'] ) ? $s['device'] : '',
-		'login'     => isset( $s['login'] ) ? $s['login'] : '',
-		'role'      => isset( $s['role'] ) ? $s['role'] : '',
+		'device'    => ( isset( $s['device'] ) && is_scalar( $s['device'] ) ) ? (string) $s['device'] : '',
+		'login'     => ( isset( $s['login'] ) && is_scalar( $s['login'] ) ) ? (string) $s['login'] : '',
+		'role'      => ( isset( $s['role'] ) && is_scalar( $s['role'] ) ) ? (string) $s['role'] : '',
 		'no_admin'  => ! empty( $s['no_admin'] ),
-		'date_from' => isset( $s['date_from'] ) ? $s['date_from'] : '',
-		'date_to'   => isset( $s['date_to'] ) ? $s['date_to'] : '',
+		'date_from' => ( isset( $s['date_from'] ) && is_scalar( $s['date_from'] ) ) ? (string) $s['date_from'] : '',
+		'date_to'   => ( isset( $s['date_to'] ) && is_scalar( $s['date_to'] ) ) ? (string) $s['date_to'] : '',
 	) ) ) {
 		return '';
 	}
@@ -354,7 +381,7 @@ function horsetools_render_snippet( $slug, $atts ) {
 		return horsetools_php_exec( $slug, $s );
 	}
 
-	$content = (string) $s['content'];
+	$content = ( isset( $s['content'] ) && is_scalar( $s['content'] ) ) ? (string) $s['content'] : '';
 	$atts    = is_array( $atts ) ? $atts : array();
 
 	$built = array(
@@ -371,7 +398,7 @@ function horsetools_render_snippet( $slug, $atts ) {
 		function ( $m ) use ( $atts, $built ) {
 			$key = strtolower( '' !== $m[1] ? $m[1] : $m[2] );
 			if ( array_key_exists( $key, $atts ) ) {
-				return (string) $atts[ $key ];
+				return is_scalar( $atts[ $key ] ) ? (string) $atts[ $key ] : '';
 			}
 			if ( isset( $built[ $key ] ) ) {
 				return (string) $built[ $key ];
@@ -386,7 +413,7 @@ function horsetools_render_snippet( $slug, $atts ) {
 
 function horsetools_snippet_shortcode( $atts ) {
 	$atts = is_array( $atts ) ? $atts : array();
-	$name = isset( $atts['name'] ) ? $atts['name'] : '';
+	$name = ( isset( $atts['name'] ) && is_scalar( $atts['name'] ) ) ? (string) $atts['name'] : '';
 	return horsetools_render_snippet( $name, $atts );
 }
 add_shortcode( 'ht-snippet', 'horsetools_snippet_shortcode' );
@@ -415,6 +442,9 @@ add_action( 'init', function () {
  * snippet name into the source of every editor page.
  * ---------------------------------------------------------------------- */
 function horsetools_snippet_editor_button( $editor_id ) {
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		return;
+	}
 	echo ' <button type="button" class="button ht-scpick-btn" data-editor="' . esc_attr( $editor_id ) . '">'
 		. '<span class="dashicons dashicons-shortcode" style="font-size:16px;height:16px;vertical-align:text-top;"></span> '
 		. esc_html__( 'Shortcode', 'horse-tools' ) . '</button>';
@@ -456,27 +486,33 @@ function horsetools_snippet_editor_button( $editor_id ) {
 		var ajax=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 		var nonce=<?php echo wp_json_encode( wp_create_nonce( 'horsetools_snip_pick' ) ); ?>;
 		var T=<?php echo wp_json_encode( array(
-			'none'    => __( 'No snippets yet — create them on the Shortcode screen.', 'horse-tools' ),
-			'nomatch' => __( 'Nothing matches that.', 'horse-tools' ),
-			'more'    => __( 'Showing the first %1$d of %2$d — keep typing to narrow it down.', 'horse-tools' ),
-			'wait'    => __( 'Loading…', 'horse-tools' ),
-			'fail'    => __( 'Could not load the list.', 'horse-tools' ),
+			'none'      => __( 'No snippets yet — create them on the Shortcode screen.', 'horse-tools' ),
+			'nomatch'   => __( 'Nothing matches that.', 'horse-tools' ),
+			'more'      => __( 'Showing the first %1$d of %2$d — keep typing to narrow it down.', 'horse-tools' ),
+			'wait'      => __( 'Loading…', 'horse-tools' ),
+			'fail'      => __( 'Could not load the list.', 'horse-tools' ),
+			'noBuilder' => __( 'Table builder not loaded.', 'horse-tools' ),
 		) ); ?>;
 		var curEd='',timer=null,seq=0;
 		function hide(){ pick.style.display='none'; }
 		function note(text){ list.innerHTML='<p class="ht-scpick-note"></p>'; list.firstChild.textContent=text; }
 		function draw(d){
 			if(!d.items.length){ note(box.value?T.nomatch:T.none); return; }
-			var html='';
+			list.textContent='';
 			for(var i=0;i<d.items.length;i++){
 				var s=d.items[i];
-				html+='<a href="#" class="ht-scpick-item" data-slug="'+s.slug.replace(/"/g,'&quot;')+'"><strong></strong> <code></code></a>';
-			}
-			list.innerHTML=html;
-			var nodes=list.querySelectorAll('.ht-scpick-item');
-			for(var j=0;j<nodes.length;j++){
-				nodes[j].querySelector('strong').textContent=d.items[j].title;
-				nodes[j].querySelector('code').textContent=d.items[j].slug;
+				var item=document.createElement('a');
+				item.href='#';
+				item.className='ht-scpick-item';
+				item.setAttribute('data-slug', s.slug || '');
+				var st=document.createElement('strong');
+				st.textContent=s.title || '';
+				var cd=document.createElement('code');
+				cd.textContent=s.slug || '';
+				item.appendChild(st);
+				item.appendChild(document.createTextNode(' '));
+				item.appendChild(cd);
+				list.appendChild(item);
 			}
 			if(d.more){
 				var p=document.createElement('p');
@@ -515,7 +551,7 @@ function horsetools_snippet_editor_button( $editor_id ) {
 				else { hide(); }
 				return; }
 			var tbl=t.closest ? t.closest('.ht-tbl-btn') : null;
-			if(tbl){ ev.preventDefault(); curEd=tbl.getAttribute('data-editor')||''; if(window.htTableBuilder){ window.htTableBuilder.open(function(sc){ insert(sc); }); } else { alert('Table builder not loaded'); } return; }
+			if(tbl){ ev.preventDefault(); curEd=tbl.getAttribute('data-editor')||''; if(window.htTableBuilder){ window.htTableBuilder.open(function(sc){ insert(sc); }); } else { alert(T.noBuilder); } return; }
 			var item=t.closest ? t.closest('.ht-scpick-item') : null;
 			if(item){ ev.preventDefault(); insert('[ht-snippet name="'+item.getAttribute('data-slug')+'"]'); return; }
 			if(!t.closest || !t.closest('#ht-scpick')){ hide(); }
@@ -545,19 +581,21 @@ function horsetools_register_snippet_block() {
 		HORSETOOLS_VERSION,
 		true
 	);
-	wp_localize_script( 'horsetools-snippet-block', 'htSnippetData', array(
-		'ajax'  => admin_url( 'admin-ajax.php' ),
-		'nonce' => wp_create_nonce( 'horsetools_snip_pick' ),
-		'pick'  => __( 'Select a snippet', 'horse-tools' ),
-		'hint'  => __( 'Pick a snippet to insert', 'horse-tools' ),
-		'label' => __( 'Horse Tools snippet', 'horse-tools' ),
-		'i18n'  => array(
-			'search' => __( 'Search by name…', 'horse-tools' ),
-			'none'   => __( 'No snippets yet — create them on the Shortcode screen.', 'horse-tools' ),
-			'more'   => __( 'Showing the first %1$d of %2$d — keep typing to narrow it down.', 'horse-tools' ),
-			'fail'   => __( 'Could not load the list.', 'horse-tools' ),
-		),
-	) );
+	if ( is_admin() ) {
+		wp_localize_script( 'horsetools-snippet-block', 'htSnippetData', array(
+			'ajax'  => admin_url( 'admin-ajax.php' ),
+			'nonce' => current_user_can( 'edit_posts' ) ? wp_create_nonce( 'horsetools_snip_pick' ) : '',
+			'pick'  => __( 'Select a snippet', 'horse-tools' ),
+			'hint'  => __( 'Pick a snippet to insert', 'horse-tools' ),
+			'label' => __( 'Horse Tools snippet', 'horse-tools' ),
+			'i18n'  => array(
+				'search' => __( 'Search by name…', 'horse-tools' ),
+				'none'   => __( 'No snippets yet — create them on the Shortcode screen.', 'horse-tools' ),
+				'more'   => __( 'Showing the first %1$d of %2$d — keep typing to narrow it down.', 'horse-tools' ),
+				'fail'   => __( 'Could not load the list.', 'horse-tools' ),
+			),
+		) );
+	}
 	register_block_type( 'horse-tools/snippet', array(
 		'editor_script'   => 'horsetools-snippet-block',
 		'attributes'      => array( 'slug' => array( 'type' => 'string', 'default' => '' ) ),
@@ -567,7 +605,9 @@ function horsetools_register_snippet_block() {
 add_action( 'init', 'horsetools_register_snippet_block' );
 
 function horsetools_snippet_block_render( $attrs ) {
-	$slug = isset( $attrs['slug'] ) ? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $attrs['slug'] ) : '';
+	$slug = ( is_array( $attrs ) && isset( $attrs['slug'] ) && is_scalar( $attrs['slug'] ) )
+		? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $attrs['slug'] )
+		: '';
 	if ( '' === $slug ) {
 		return '';
 	}
@@ -603,49 +643,52 @@ function horsetools_table_shortcode( $atts, $content = '' ) {
 	// Stored, reusable table: [ht-table id="5"]. The saved options win; any
 	// striped/theme/etc. attrs on the shortcode are ignored so "edit once,
 	// update everywhere" holds.
-	if ( '' !== trim( (string) $a['id'] ) ) {
-		$t = horsetools_table_get( (int) $a['id'] );
+	$tbl_id = is_scalar( $a['id'] ) ? trim( (string) $a['id'] ) : '';
+	if ( '' !== $tbl_id ) {
+		$t = horsetools_table_get( (int) $tbl_id );
 		if ( ! $t || empty( $t['data'] ) ) {
 			return '';
 		}
 		return horsetools_table_render_data(
 			$t['data'],
 			isset( $t['opts'] ) ? $t['opts'] : array(),
-			(int) $a['id'],
-			isset( $t['css'] ) ? (string) $t['css'] : ''
+			(int) $tbl_id,
+			( isset( $t['css'] ) && is_scalar( $t['css'] ) ) ? (string) $t['css'] : ''
 		);
 	}
 
-	$inner = trim( (string) $content );
+	$inner = is_scalar( $content ) ? trim( (string) $content ) : '';
 	if ( '' === $inner ) {
 		return '';
 	}
 	$cls = 'ht-table';
-	if ( '1' === (string) $a['stack'] ) {
+	if ( is_scalar( $a['stack'] ) && '1' === (string) $a['stack'] ) {
 		$cls .= ' ht-table-stack';
 	}
-	if ( '1' === (string) $a['striped'] ) {
+	if ( is_scalar( $a['striped'] ) && '1' === (string) $a['striped'] ) {
 		$cls .= ' ht-table-striped';
 	}
-	if ( '1' === (string) $a['compact'] ) {
+	if ( is_scalar( $a['compact'] ) && '1' === (string) $a['compact'] ) {
 		$cls .= ' ht-table-compact';
 	}
-	if ( in_array( $a['theme'], array( 'bordered', 'minimal', 'lines', 'card', 'dark', 'soft' ), true ) ) {
-		$cls .= ' ht-tt-' . $a['theme'];
+	if ( is_scalar( $a['theme'] ) && in_array( (string) $a['theme'], array( 'bordered', 'minimal', 'lines', 'card', 'dark', 'soft' ), true ) ) {
+		$cls .= ' ht-tt-' . (string) $a['theme'];
 	}
-	if ( in_array( $a['hcolor'], array( 'blue', 'green', 'orange', 'purple', 'dark', 'red', 'teal', 'pink', 'indigo', 'gradblue', 'gradsunset', 'gradocean' ), true ) ) {
-		$cls .= ' ht-th-' . $a['hcolor'];
+	if ( is_scalar( $a['hcolor'] ) && in_array( (string) $a['hcolor'], array( 'blue', 'green', 'orange', 'purple', 'dark', 'red', 'teal', 'pink', 'indigo', 'gradblue', 'gradsunset', 'gradocean' ), true ) ) {
+		$cls .= ' ht-th-' . (string) $a['hcolor'];
 	}
-	$fx = horsetools_table_fx_attrs( array(
-		'sort'      => '1' === (string) $a['sort'],
-		'search'    => '1' === (string) $a['search'],
-		'paginate'  => (int) $a['page'] > 0,
-		'pagesize'  => (int) $a['page'],
-		'index'     => '1' === (string) $a['index'],
-		'colfilter' => '1' === (string) $a['colfilter'],
-		'tools'     => '1' === (string) $a['tools'],
-		'freeze'    => '1' === (string) $a['freeze'],
+	$page = is_scalar( $a['page'] ) ? (int) $a['page'] : 0;
+	$fx   = horsetools_table_fx_attrs( array(
+		'sort'      => is_scalar( $a['sort'] ) && '1' === (string) $a['sort'],
+		'search'    => is_scalar( $a['search'] ) && '1' === (string) $a['search'],
+		'paginate'  => $page > 0,
+		'pagesize'  => $page,
+		'index'     => is_scalar( $a['index'] ) && '1' === (string) $a['index'],
+		'colfilter' => is_scalar( $a['colfilter'] ) && '1' === (string) $a['colfilter'],
+		'tools'     => is_scalar( $a['tools'] ) && '1' === (string) $a['tools'],
+		'freeze'    => is_scalar( $a['freeze'] ) && '1' === (string) $a['freeze'],
 	) );
+	horsetools_table_enqueue_assets();
 	return '<div class="' . esc_attr( $cls ) . '"' . $fx . '><div class="ht-table-scroll">' . do_shortcode( $inner ) . '</div></div>';
 }
 add_shortcode( 'ht-table', 'horsetools_table_shortcode' );
@@ -659,7 +702,7 @@ function horsetools_table_fx_attrs( $opts ) {
 	if ( ! empty( $opts['search'] ) ) {
 		$fx .= ' data-ht-search="1"';
 	}
-	$per = isset( $opts['pagesize'] ) ? (int) $opts['pagesize'] : 0;
+	$per = ( isset( $opts['pagesize'] ) && is_scalar( $opts['pagesize'] ) ) ? (int) $opts['pagesize'] : 0;
 	if ( ! empty( $opts['paginate'] ) && $per > 0 ) {
 		$fx .= ' data-ht-page="' . min( 100, max( 1, $per ) ) . '"';
 	}
@@ -678,16 +721,10 @@ function horsetools_table_fx_attrs( $opts ) {
 	return $fx;
 }
 
-function horsetools_table_css_maybe() {
-	if ( ! is_singular() ) {
-		return;
-	}
-	$p = get_post();
-	if ( $p && false !== strpos( (string) $p->post_content, '[ht-table' ) ) {
-		wp_enqueue_style( 'horsetools-table', HORSETOOLS_URL . 'link/ht-table.css', array(), HORSETOOLS_VERSION );
-		// Sort / search / pagination. ~5 KB vanilla, footer-loaded, and a no-op
-		// unless a table on the page carries the data-ht-* attributes.
-		wp_enqueue_script( 'horsetools-table-fx', HORSETOOLS_URL . 'link/ht-table-fx.js', array(), HORSETOOLS_VERSION, true );
+function horsetools_table_register_front_assets() {
+	if ( ! wp_style_is( 'horsetools-table', 'registered' ) ) {
+		wp_register_style( 'horsetools-table', HORSETOOLS_URL . 'link/ht-table.css', array(), HORSETOOLS_VERSION );
+		wp_register_script( 'horsetools-table-fx', HORSETOOLS_URL . 'link/ht-table-fx.js', array(), HORSETOOLS_VERSION, true );
 		wp_localize_script( 'horsetools-table-fx', 'htTableFx', array(
 			'search'    => __( 'Search the table…', 'horse-tools' ),
 			'empty'     => __( 'No matching rows.', 'horse-tools' ),
@@ -704,6 +741,29 @@ function horsetools_table_css_maybe() {
 			'filterAll' => __( 'All', 'horse-tools' ),
 			'indexHead' => '#',
 		) );
+	}
+}
+
+function horsetools_table_enqueue_assets() {
+	if ( is_admin() ) {
+		return;
+	}
+	horsetools_table_register_front_assets();
+	wp_enqueue_style( 'horsetools-table' );
+	wp_enqueue_script( 'horsetools-table-fx' );
+}
+
+function horsetools_table_css_maybe() {
+	horsetools_table_register_front_assets();
+	if ( ! is_singular() ) {
+		return;
+	}
+	$p = get_post();
+	if ( $p && false !== strpos( (string) $p->post_content, '[ht-table' ) ) {
+		wp_enqueue_style( 'horsetools-table' );
+		// Sort / search / pagination. ~5 KB vanilla, footer-loaded, and a no-op
+		// unless a table on the page carries the data-ht-* attributes.
+		wp_enqueue_script( 'horsetools-table-fx' );
 	}
 }
 add_action( 'wp_enqueue_scripts', 'horsetools_table_css_maybe' );
@@ -809,21 +869,23 @@ function horsetools_table_builder_i18n() {
 
 function horsetools_table_register() {
 	wp_register_script( 'horsetools-table-builder', HORSETOOLS_URL . 'link/ht-table-builder.js', array(), HORSETOOLS_VERSION, true );
-	wp_localize_script( 'horsetools-table-builder', 'htTableI18n', horsetools_table_builder_i18n() );
-	// Library access (list of saved tables + save endpoint) for the builder's
-	// "Saved tables" tab and the manager screen. Only admins get the nonce.
-	$can   = current_user_can( 'manage_options' );
-	$store = array();
-	foreach ( horsetools_tables_get() as $id => $t ) {
-		$store[] = array( 'id' => (int) $id, 'name' => isset( $t['name'] ) ? (string) $t['name'] : ( 'Table ' . $id ) );
+	if ( is_admin() ) {
+		wp_localize_script( 'horsetools-table-builder', 'htTableI18n', horsetools_table_builder_i18n() );
+		// Library access (list of saved tables + save endpoint) for the builder's
+		// "Saved tables" tab and the manager screen. Only admins get the nonce.
+		$can   = current_user_can( 'manage_options' );
+		$store = array();
+		foreach ( horsetools_tables_get() as $id => $t ) {
+			$store[] = array( 'id' => (int) $id, 'name' => ( isset( $t['name'] ) && is_scalar( $t['name'] ) ) ? (string) $t['name'] : ( 'Table ' . $id ) );
+		}
+		wp_localize_script( 'horsetools-table-builder', 'htTableStore', array(
+			'ajaxurl' => admin_url( 'admin-ajax.php' ),
+			'nonce'   => $can ? wp_create_nonce( 'horsetools_tbl' ) : '',
+			'canSave' => $can,
+			'tables'  => $store,
+		) );
+		wp_add_inline_script( 'horsetools-table-builder', 'window.htXlsxUrl=' . wp_json_encode( HORSETOOLS_URL . 'link/xlsx.mini.min.js' ) . ';', 'before' );
 	}
-	wp_localize_script( 'horsetools-table-builder', 'htTableStore', array(
-		'ajaxurl' => admin_url( 'admin-ajax.php' ),
-		'nonce'   => $can ? wp_create_nonce( 'horsetools_tbl' ) : '',
-		'canSave' => $can,
-		'tables'  => $store,
-	) );
-	wp_add_inline_script( 'horsetools-table-builder', 'window.htXlsxUrl=' . wp_json_encode( HORSETOOLS_URL . 'link/xlsx.mini.min.js' ) . ';', 'before' );
 
 	if ( function_exists( 'register_block_type' ) ) {
 		wp_register_script( 'horsetools-table-block', HORSETOOLS_URL . 'link/ht-table-block.js', array( 'wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'horsetools-table-builder' ), HORSETOOLS_VERSION, true );
@@ -837,7 +899,7 @@ function horsetools_table_register() {
 add_action( 'init', 'horsetools_table_register' );
 
 function horsetools_table_block_render( $attrs ) {
-	$content = isset( $attrs['content'] ) ? (string) $attrs['content'] : '';
+	$content = ( is_array( $attrs ) && isset( $attrs['content'] ) && is_scalar( $attrs['content'] ) ) ? (string) $attrs['content'] : '';
 	return '' === trim( $content ) ? '' : do_shortcode( $content );
 }
 
@@ -872,13 +934,13 @@ function horsetools_table_get( $id ) {
 
 /** A cell that is entirely a number (optionally with %, currency) → right-align. */
 function horsetools_table_is_num( $v ) {
-	$v = trim( (string) $v );
+	$v = is_scalar( $v ) ? trim( (string) $v ) : '';
 	return '' !== $v && (bool) preg_match( '/^[+\-]?[\d.,\s]+\s*[%đ$₫]?$/u', $v );
 }
 
 /** Parse a cell as a number, VN/EU separators aware ("1.790.000", "1,5"). */
 function horsetools_table_num( $v ) {
-	$v = trim( (string) $v );
+	$v = is_scalar( $v ) ? trim( (string) $v ) : '';
 	if ( '' === $v || ! preg_match( '/^[+\-]?[\d.,\s]+\s*[%đ$₫]?$/u', $v ) ) {
 		return null;
 	}
@@ -921,8 +983,21 @@ function horsetools_table_col_idx( $letters ) {
  * (formula text isn't numeric). Results use VN formatting (1.790.000 / 1,50).
  */
 function horsetools_table_apply_formulas( $data ) {
-	$src = $data;
+	$src   = $data;
+	$max_r = count( $src ) - 1;
+	if ( $max_r < 0 ) {
+		return $data;
+	}
+	$max_c = 0;
+	foreach ( $src as $sr ) {
+		if ( is_array( $sr ) ) {
+			$max_c = max( $max_c, count( $sr ) - 1 );
+		}
+	}
 	foreach ( $data as $r => $row ) {
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
 		foreach ( $row as $c => $cell ) {
 			if ( ! is_string( $cell ) || '' === $cell || '=' !== $cell[0] ) {
 				continue;
@@ -937,10 +1012,18 @@ function horsetools_table_apply_formulas( $data ) {
 			$r2 = (int) $m[5] - 1;
 			if ( $c2 < $c1 ) { $t = $c1; $c1 = $c2; $c2 = $t; }
 			if ( $r2 < $r1 ) { $t = $r1; $r1 = $r2; $r2 = $t; }
+			if ( $r1 > $max_r || $r2 < 0 || $c1 > $max_c || $c2 < 0 ) {
+				$data[ $r ][ $c ] = 'SUM' === $fn ? '0' : '';
+				continue;
+			}
+			$r1   = max( 0, $r1 );
+			$r2   = min( $max_r, $r2 );
+			$c1   = max( 0, $c1 );
+			$c2   = min( $max_c, $c2 );
 			$vals = array();
 			for ( $ri = $r1; $ri <= $r2; $ri++ ) {
 				for ( $ci = $c1; $ci <= $c2; $ci++ ) {
-					if ( isset( $src[ $ri ][ $ci ] ) ) {
+					if ( isset( $src[ $ri ] ) && is_array( $src[ $ri ] ) && isset( $src[ $ri ][ $ci ] ) && is_scalar( $src[ $ri ][ $ci ] ) ) {
 						$n = horsetools_table_num( $src[ $ri ][ $ci ] );
 						if ( null !== $n ) {
 							$vals[] = $n;
@@ -979,11 +1062,14 @@ function horsetools_table_spans( $data, $has_header, $footer_start = -1 ) {
 	$skip = array();
 	$body_start = $has_header ? 1 : 0;
 	foreach ( $data as $r => $row ) {
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
 		foreach ( $row as $c => $cell ) {
-			$cell = trim( (string) $cell );
+			$cell = is_scalar( $cell ) ? trim( (string) $cell ) : '';
 			if ( '#colspan#' === $cell ) {
 				for ( $cc = $c - 1; $cc >= 0; $cc-- ) {
-					$left = trim( (string) ( isset( $data[ $r ][ $cc ] ) ? $data[ $r ][ $cc ] : '' ) );
+					$left = ( isset( $data[ $r ][ $cc ] ) && is_scalar( $data[ $r ][ $cc ] ) ) ? trim( (string) $data[ $r ][ $cc ] ) : '';
 					if ( '#colspan#' !== $left && '#rowspan#' !== $left ) {
 						$key = $r . ':' . $cc;
 						$cs[ $key ] = ( isset( $cs[ $key ] ) ? $cs[ $key ] : 1 ) + 1;
@@ -999,7 +1085,7 @@ function horsetools_table_spans( $data, $has_header, $footer_start = -1 ) {
 					$limit = $footer_start;
 				}
 				for ( $rr = $r - 1; $rr >= $limit; $rr-- ) {
-					$up = trim( (string) ( isset( $data[ $rr ][ $c ] ) ? $data[ $rr ][ $c ] : '' ) );
+					$up = ( isset( $data[ $rr ] ) && is_array( $data[ $rr ] ) && isset( $data[ $rr ][ $c ] ) && is_scalar( $data[ $rr ][ $c ] ) ) ? trim( (string) $data[ $rr ][ $c ] ) : '';
 					if ( '#colspan#' !== $up && '#rowspan#' !== $up ) {
 						$key = $rr . ':' . $c;
 						$rs[ $key ] = ( isset( $rs[ $key ] ) ? $rs[ $key ] : 1 ) + 1;
@@ -1029,12 +1115,18 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 	// Formulas first (they may live in merged owner cells), then merge keywords.
 	$data = horsetools_table_apply_formulas( $data );
 	list( $span_cs, $span_rs, $span_skip ) = horsetools_table_spans( $data, $header, $footer_start );
-	$caption = isset( $opts['caption'] ) ? (string) $opts['caption'] : '';
-	$head    = $header ? array_map( 'strval', (array) $data[0] ) : null;
+	$caption = ( isset( $opts['caption'] ) && is_scalar( $opts['caption'] ) ) ? (string) $opts['caption'] : '';
+	$head    = $header ? array_map(
+		function ( $v ) {
+			return is_scalar( $v ) ? (string) $v : '';
+		},
+		(array) $data[0]
+	) : null;
 	$body    = $header ? array_slice( $data, 1 ) : $data;
 	$foot    = null;
 	if ( $footer_on ) {
 		$foot = array_pop( $body );
+		$foot = ( null !== $foot ) ? (array) $foot : null;
 	}
 
 	$ncol = 0;
@@ -1047,7 +1139,7 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 		$all = true;
 		foreach ( $body as $r ) {
 			$r = (array) $r;
-			$v = trim( (string) ( isset( $r[ $ci ] ) ? $r[ $ci ] : '' ) );
+			$v = ( isset( $r[ $ci ] ) && is_scalar( $r[ $ci ] ) ) ? trim( (string) $r[ $ci ] ) : '';
 			if ( '' === $v || '#colspan#' === $v || '#rowspan#' === $v ) {
 				continue;
 			}
@@ -1080,11 +1172,11 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 	}
 	if ( $head ) {
 		$h .= '<thead><tr>';
-		foreach ( $head as $i => $c ) {
+		for ( $i = 0; $i < $ncol; $i++ ) {
 			if ( isset( $span_skip[ '0:' . $i ] ) ) {
 				continue;
 			}
-			$cv = trim( (string) $c );
+			$cv = ( isset( $head[ $i ] ) && is_scalar( $head[ $i ] ) ) ? trim( (string) $head[ $i ] ) : '';
 			if ( '#colspan#' === $cv || '#rowspan#' === $cv ) {
 				$cv = ''; // keyword with no valid owner: plain empty cell
 			}
@@ -1101,11 +1193,11 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 			if ( isset( $span_skip[ $ri . ':' . $i ] ) ) {
 				continue;
 			}
-			$c = trim( (string) ( isset( $row[ $i ] ) ? $row[ $i ] : '' ) );
+			$c = ( isset( $row[ $i ] ) && is_scalar( $row[ $i ] ) ) ? trim( (string) $row[ $i ] ) : '';
 			if ( '#colspan#' === $c || '#rowspan#' === $c ) {
 				$c = '';
 			}
-			$lbl = ( $head && isset( $head[ $i ] ) ) ? esc_attr( $head[ $i ] ) : '';
+			$lbl = ( $head && isset( $head[ $i ] ) && is_scalar( $head[ $i ] ) ) ? esc_attr( (string) $head[ $i ] ) : '';
 			$h  .= '<td data-label="' . $lbl . '"' . $rc( $i ) . $span_attr( $ri, $i ) . '>' . esc_html( $c ) . '</td>';
 		}
 		$h .= '</tr>';
@@ -1118,11 +1210,11 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 			if ( isset( $span_skip[ $fr . ':' . $i ] ) ) {
 				continue;
 			}
-			$c = trim( (string) ( isset( $foot[ $i ] ) ? $foot[ $i ] : '' ) );
+			$c = ( isset( $foot[ $i ] ) && is_scalar( $foot[ $i ] ) ) ? trim( (string) $foot[ $i ] ) : '';
 			if ( '#colspan#' === $c || '#rowspan#' === $c ) {
 				$c = '';
 			}
-			$lbl = ( $head && isset( $head[ $i ] ) ) ? esc_attr( $head[ $i ] ) : '';
+			$lbl = ( $head && isset( $head[ $i ] ) && is_scalar( $head[ $i ] ) ) ? esc_attr( (string) $head[ $i ] ) : '';
 			$h  .= '<td data-label="' . $lbl . '"' . $rc( $i ) . $span_attr( $fr, $i ) . '>' . esc_html( $c ) . '</td>';
 		}
 		$h .= '</tr></tfoot>';
@@ -1139,11 +1231,11 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 	if ( ! empty( $opts['compact'] ) ) {
 		$cls .= ' ht-table-compact';
 	}
-	$theme = isset( $opts['theme'] ) ? $opts['theme'] : '';
+	$theme = ( isset( $opts['theme'] ) && is_scalar( $opts['theme'] ) ) ? (string) $opts['theme'] : '';
 	if ( in_array( $theme, array( 'bordered', 'minimal', 'lines', 'card', 'dark', 'soft' ), true ) ) {
 		$cls .= ' ht-tt-' . $theme;
 	}
-	$hcolor = isset( $opts['hcolor'] ) ? $opts['hcolor'] : '';
+	$hcolor = ( isset( $opts['hcolor'] ) && is_scalar( $opts['hcolor'] ) ) ? (string) $opts['hcolor'] : '';
 	if ( in_array( $hcolor, array( 'blue', 'green', 'orange', 'purple', 'dark', 'red', 'teal', 'pink', 'indigo', 'gradblue', 'gradsunset', 'gradocean' ), true ) ) {
 		$cls .= ' ht-th-' . $hcolor;
 	}
@@ -1153,19 +1245,22 @@ function horsetools_table_render_data( $data, $opts, $id = 0, $css = '' ) {
 		// Per-table CSS, admin-authored (same trust level as Customizer
 		// "Additional CSS"). '<' is stripped at save AND here, so the block can
 		// never be broken out of.
-		$css = str_replace( '<', '', (string) $css );
+		$css = str_replace( '<', '', is_scalar( $css ) ? (string) $css : '' );
 		if ( '' !== trim( $css ) ) {
 			$style = '<style>' . $css . '</style>';
 		}
 	}
+	horsetools_table_enqueue_assets();
 	return $style . '<div class="' . esc_attr( $cls ) . '"' . horsetools_table_fx_attrs( $opts ) . '><div class="ht-table-scroll">' . $h . '</div></div>';
 }
 
 /** Sanitise a posted table into { name, data(2D strings), opts(whitelist) }. */
 function horsetools_table_sanitize_payload() {
-	$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '';
-	$data = isset( $_POST['data'] ) ? json_decode( wp_unslash( $_POST['data'] ), true ) : array();
-	$opts = isset( $_POST['opts'] ) ? json_decode( wp_unslash( $_POST['opts'] ), true ) : array();
+	$name     = ( isset( $_POST['name'] ) && is_string( $_POST['name'] ) ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '';
+	$raw_data = ( isset( $_POST['data'] ) && is_string( $_POST['data'] ) ) ? wp_unslash( $_POST['data'] ) : '';
+	$raw_opts = ( isset( $_POST['opts'] ) && is_string( $_POST['opts'] ) ) ? wp_unslash( $_POST['opts'] ) : '';
+	$data     = '' !== $raw_data ? json_decode( $raw_data, true ) : array();
+	$opts     = '' !== $raw_opts ? json_decode( $raw_opts, true ) : array();
 	$clean = array();
 	if ( is_array( $data ) ) {
 		foreach ( $data as $row ) {
@@ -1174,7 +1269,7 @@ function horsetools_table_sanitize_payload() {
 			}
 			$cr = array();
 			foreach ( $row as $cell ) {
-				$cr[] = sanitize_textarea_field( (string) $cell );
+				$cr[] = sanitize_textarea_field( is_scalar( $cell ) ? (string) $cell : '' );
 			}
 			$clean[] = $cr;
 		}
@@ -1188,12 +1283,12 @@ function horsetools_table_sanitize_payload() {
 		'footer'  => ! empty( $opts['footer'] ),
 		'theme'   => in_array( isset( $opts['theme'] ) ? $opts['theme'] : '', array( 'bordered', 'minimal', 'lines', 'card', 'dark', 'soft' ), true ) ? $opts['theme'] : '',
 		'hcolor'  => in_array( isset( $opts['hcolor'] ) ? $opts['hcolor'] : '', array( 'blue', 'green', 'orange', 'purple', 'dark', 'red', 'teal', 'pink', 'indigo', 'gradblue', 'gradsunset', 'gradocean' ), true ) ? $opts['hcolor'] : '',
-		'caption' => isset( $opts['caption'] ) ? sanitize_text_field( (string) $opts['caption'] ) : '',
+		'caption' => ( isset( $opts['caption'] ) && is_scalar( $opts['caption'] ) ) ? sanitize_text_field( (string) $opts['caption'] ) : '',
 		// Front-end interactivity (ht-table-fx.js).
 		'sort'     => ! empty( $opts['sort'] ),
 		'search'   => ! empty( $opts['search'] ),
 		'paginate' => ! empty( $opts['paginate'] ),
-		'pagesize' => min( 100, max( 1, isset( $opts['pagesize'] ) ? (int) $opts['pagesize'] : 10 ) ),
+		'pagesize' => min( 100, max( 1, ( isset( $opts['pagesize'] ) && is_scalar( $opts['pagesize'] ) ) ? (int) $opts['pagesize'] : 10 ) ),
 		// Reader tools.
 		'index'     => ! empty( $opts['index'] ),
 		'colfilter' => ! empty( $opts['colfilter'] ),
@@ -1201,17 +1296,17 @@ function horsetools_table_sanitize_payload() {
 		'freeze'    => ! empty( $opts['freeze'] ),
 	);
 	// Google Sheet source: only accept a real Sheets URL; sync only with a sheet.
-	$sheet = isset( $_POST['sheet'] ) ? esc_url_raw( wp_unslash( $_POST['sheet'] ) ) : '';
+	$sheet = ( isset( $_POST['sheet'] ) && is_string( $_POST['sheet'] ) ) ? esc_url_raw( wp_unslash( $_POST['sheet'] ) ) : '';
 	if ( '' !== $sheet && ! horsetools_table_sheet_csv_url( $sheet ) ) {
 		$sheet = '';
 	}
-	$sync = isset( $_POST['sync'] ) ? sanitize_key( wp_unslash( $_POST['sync'] ) ) : 'off';
+	$sync = ( isset( $_POST['sync'] ) && is_string( $_POST['sync'] ) ) ? sanitize_key( wp_unslash( $_POST['sync'] ) ) : 'off';
 	if ( '' === $sheet || ! in_array( $sync, array( 'hourly', 'daily' ), true ) ) {
 		$sync = 'off';
 	}
 	// Per-table CSS: admin-trusted, but '<' is stripped (invalid in CSS anyway)
 	// so a </style> breakout is impossible, and the size is capped.
-	$css = isset( $_POST['css'] ) ? (string) wp_unslash( $_POST['css'] ) : '';
+	$css = ( isset( $_POST['css'] ) && is_string( $_POST['css'] ) ) ? wp_unslash( $_POST['css'] ) : '';
 	$css = substr( str_replace( '<', '', $css ), 0, 5000 );
 	return array( 'name' => $name, 'data' => $clean, 'opts' => $copt, 'sheet' => $sheet, 'sync' => $sync, 'css' => $css );
 }
@@ -1223,7 +1318,7 @@ function horsetools_table_sanitize_payload() {
 
 /** Turn any pasted Google Sheets URL into its CSV export URL, or false. */
 function horsetools_table_sheet_csv_url( $url ) {
-	if ( ! preg_match( '#^https://docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_-]+)#', (string) $url, $m ) ) {
+	if ( ! is_scalar( $url ) || ! preg_match( '#^https://docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_-]+)#', (string) $url, $m ) ) {
 		return false;
 	}
 	$gid = 0;
@@ -1239,7 +1334,18 @@ function horsetools_table_fetch_sheet( $url ) {
 	if ( ! $csv_url ) {
 		return new WP_Error( 'bad_url', __( 'That does not look like a Google Sheets link.', 'horse-tools' ) );
 	}
-	$res = wp_remote_get( $csv_url, array( 'timeout' => 15, 'redirection' => 3, 'user-agent' => 'horse-tools-sheet-sync' ) );
+	$fetch_args = array( 'timeout' => 15, 'redirection' => 0, 'user-agent' => 'horse-tools-sheet-sync' );
+	$res        = function_exists( 'horsetools_safe_fetch' )
+		? horsetools_safe_fetch( $csv_url, $fetch_args )
+		: wp_safe_remote_get( $csv_url, $fetch_args );
+	if ( ! is_wp_error( $res ) && in_array( (int) wp_remote_retrieve_response_code( $res ), array( 301, 302, 303, 307, 308 ), true ) ) {
+		$loc = wp_remote_retrieve_header( $res, 'location' );
+		if ( is_string( $loc ) && preg_match( '#^https://([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)/#i', $loc ) ) {
+			$res = function_exists( 'horsetools_safe_fetch' )
+				? horsetools_safe_fetch( $loc, $fetch_args )
+				: wp_safe_remote_get( $loc, $fetch_args );
+		}
+	}
 	if ( is_wp_error( $res ) ) {
 		return $res;
 	}
@@ -1256,10 +1362,14 @@ function horsetools_table_fetch_sheet( $url ) {
 	}
 	// fgetcsv on a temp stream handles quoted commas AND quoted newlines.
 	$fh = fopen( 'php://temp', 'r+' );
+	if ( false === $fh ) {
+		return new WP_Error( 'stream_fail', __( 'Could not parse sheet data.', 'horse-tools' ) );
+	}
 	fwrite( $fh, $body );
 	rewind( $fh );
-	$data = array();
-	while ( false !== ( $row = fgetcsv( $fh, null, ',', '"', '' ) ) ) {
+	$data       = array();
+	$csv_escape = ( PHP_VERSION_ID >= 70400 ) ? '' : '\\';
+	while ( false !== ( $row = fgetcsv( $fh, 0, ',', '"', $csv_escape ) ) ) {
 		if ( count( $data ) >= 500 ) {
 			break; // cap: nobody wants a 10k-row HTML table on a page
 		}
@@ -1294,13 +1404,20 @@ function horsetools_table_fetch_sheet( $url ) {
 	return $data;
 }
 
+/** Shared guard for table admin AJAX endpoints. */
+function horsetools_tbl_ajax_guard() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! check_ajax_referer( 'horsetools_tbl', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
+}
+
 /** Builder "Pull data" button: fetch a sheet and hand the matrix to the grid. */
 function horsetools_tbl_sheet_fetch_ajax() {
-	check_ajax_referer( 'horsetools_tbl', 'nonce' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
-	}
-	$url  = isset( $_POST['url'] ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
+	horsetools_tbl_ajax_guard();
+	$url  = ( isset( $_POST['url'] ) && is_string( $_POST['url'] ) ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
 	$data = horsetools_table_fetch_sheet( $url );
 	if ( is_wp_error( $data ) ) {
 		wp_send_json_error( array( 'msg' => $data->get_error_message() ) );
@@ -1311,11 +1428,8 @@ add_action( 'wp_ajax_horsetools_tbl_sheet_fetch', 'horsetools_tbl_sheet_fetch_aj
 
 /** Manager "Sync now" button: refresh one table from its sheet immediately. */
 function horsetools_tbl_sync_now_ajax() {
-	check_ajax_referer( 'horsetools_tbl', 'nonce' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
-	}
-	$id     = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+	horsetools_tbl_ajax_guard();
+	$id     = ( isset( $_POST['id'] ) && is_scalar( $_POST['id'] ) ) ? (int) $_POST['id'] : 0;
 	$tables = horsetools_tables_get();
 	if ( ! isset( $tables[ $id ] ) || empty( $tables[ $id ]['sheet'] ) ) {
 		wp_send_json_error();
@@ -1325,7 +1439,7 @@ function horsetools_tbl_sync_now_ajax() {
 		wp_send_json_error( array( 'msg' => $data->get_error_message() ) );
 	}
 	$tables[ $id ]['data']      = $data;
-	$tables[ $id ]['last_sync'] = time();
+	$tables[ $id ]['last_sync'] = (int) current_time( 'timestamp', true );
 	update_option( 'horsetools_tables', $tables, false );
 	wp_send_json_success( array( 'rows' => count( $data ) ) );
 }
@@ -1342,7 +1456,7 @@ function horsetools_tables_sync_schedule() {
 	}
 	$next = wp_next_scheduled( 'horsetools_tables_sync' );
 	if ( $need && ! $next ) {
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', 'horsetools_tables_sync' );
+		wp_schedule_event( (int) current_time( 'timestamp', true ) + HOUR_IN_SECONDS, 'hourly', 'horsetools_tables_sync' );
 	} elseif ( ! $need && $next ) {
 		wp_unschedule_event( $next, 'horsetools_tables_sync' );
 	}
@@ -1352,18 +1466,19 @@ add_action( 'admin_init', 'horsetools_tables_sync_schedule' );
 function horsetools_tables_sync_run() {
 	$tables  = horsetools_tables_get();
 	$changed = false;
+	$now     = (int) current_time( 'timestamp', true );
 	foreach ( $tables as $id => $t ) {
 		if ( empty( $t['sheet'] ) || empty( $t['sync'] ) || 'off' === $t['sync'] ) {
 			continue;
 		}
-		$age = time() - (int) ( isset( $t['last_sync'] ) ? $t['last_sync'] : 0 );
+		$age = $now - (int) ( isset( $t['last_sync'] ) ? $t['last_sync'] : 0 );
 		$min = ( 'daily' === $t['sync'] ) ? DAY_IN_SECONDS - 300 : HOUR_IN_SECONDS - 300;
 		if ( $age < $min ) {
 			continue;
 		}
 		// Stamp before the result so a broken sheet is retried on the NEXT
 		// interval instead of on every cron tick.
-		$tables[ $id ]['last_sync'] = time();
+		$tables[ $id ]['last_sync'] = $now;
 		$changed                    = true;
 		$data = horsetools_table_fetch_sheet( $t['sheet'] );
 		if ( ! is_wp_error( $data ) ) {
@@ -1377,11 +1492,8 @@ function horsetools_tables_sync_run() {
 add_action( 'horsetools_tables_sync', 'horsetools_tables_sync_run' );
 
 function horsetools_tbl_save_ajax() {
-	check_ajax_referer( 'horsetools_tbl', 'nonce' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
-	}
-	$id      = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+	horsetools_tbl_ajax_guard();
+	$id      = ( isset( $_POST['id'] ) && is_scalar( $_POST['id'] ) ) ? (int) $_POST['id'] : 0;
 	$payload = horsetools_table_sanitize_payload();
 	$tables  = horsetools_tables_get();
 	if ( $id <= 0 || ! isset( $tables[ $id ] ) ) {
@@ -1409,11 +1521,8 @@ function horsetools_tbl_save_ajax() {
 add_action( 'wp_ajax_horsetools_tbl_save', 'horsetools_tbl_save_ajax' );
 
 function horsetools_tbl_delete_ajax() {
-	check_ajax_referer( 'horsetools_tbl', 'nonce' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
-	}
-	$id     = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+	horsetools_tbl_ajax_guard();
+	$id     = ( isset( $_POST['id'] ) && is_scalar( $_POST['id'] ) ) ? (int) $_POST['id'] : 0;
 	$tables = horsetools_tables_get();
 	unset( $tables[ $id ] );
 	update_option( 'horsetools_tables', $tables, false );
@@ -1423,11 +1532,8 @@ function horsetools_tbl_delete_ajax() {
 add_action( 'wp_ajax_horsetools_tbl_delete', 'horsetools_tbl_delete_ajax' );
 
 function horsetools_tbl_duplicate_ajax() {
-	check_ajax_referer( 'horsetools_tbl', 'nonce' );
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error();
-	}
-	$id     = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0;
+	horsetools_tbl_ajax_guard();
+	$id     = ( isset( $_POST['id'] ) && is_scalar( $_POST['id'] ) ) ? (int) $_POST['id'] : 0;
 	$tables = horsetools_tables_get();
 	if ( ! isset( $tables[ $id ] ) ) {
 		wp_send_json_error();
@@ -1478,12 +1584,12 @@ function horsetools_tables_page() {
 	$payload = array();
 	foreach ( $tables as $id => $tb ) {
 		$payload[ (string) $id ] = array(
-			'name'  => isset( $tb['name'] ) ? (string) $tb['name'] : ( 'Table ' . $id ),
+			'name'  => ( isset( $tb['name'] ) && is_scalar( $tb['name'] ) ) ? (string) $tb['name'] : ( 'Table ' . $id ),
 			'data'  => isset( $tb['data'] ) ? $tb['data'] : array(),
 			'opts'  => isset( $tb['opts'] ) ? $tb['opts'] : array(),
-			'sheet' => isset( $tb['sheet'] ) ? (string) $tb['sheet'] : '',
-			'sync'  => isset( $tb['sync'] ) ? (string) $tb['sync'] : 'off',
-			'css'   => isset( $tb['css'] ) ? (string) $tb['css'] : '',
+			'sheet' => ( isset( $tb['sheet'] ) && is_scalar( $tb['sheet'] ) ) ? (string) $tb['sheet'] : '',
+			'sync'  => ( isset( $tb['sync'] ) && is_scalar( $tb['sync'] ) ) ? (string) $tb['sync'] : 'off',
+			'css'   => ( isset( $tb['css'] ) && is_scalar( $tb['css'] ) ) ? (string) $tb['css'] : '',
 		);
 	}
 	?>
@@ -1495,7 +1601,7 @@ function horsetools_tables_page() {
 		</p>
 		<table class="widefat striped" style="margin-top:14px;max-width:920px;">
 			<thead><tr>
-				<th style="width:60px;">ID</th>
+				<th style="width:60px;"><?php esc_html_e( 'ID', 'horse-tools' ); ?></th>
 				<th><?php esc_html_e( 'Name', 'horse-tools' ); ?></th>
 				<th style="width:110px;"><?php esc_html_e( 'Size', 'horse-tools' ); ?></th>
 				<th style="width:210px;"><?php esc_html_e( 'Shortcode', 'horse-tools' ); ?></th>
@@ -1506,15 +1612,17 @@ function horsetools_tables_page() {
 				<tr class="ht-tbl-empty"><td colspan="5"><?php esc_html_e( 'No tables yet. Click “Add new table” to create your first one.', 'horse-tools' ); ?></td></tr>
 			<?php else : ?>
 				<?php foreach ( $tables as $id => $tb ) :
-					$rows = is_array( $tb['data'] ) ? count( $tb['data'] ) : 0;
-					$cols = 0;
-					if ( is_array( $tb['data'] ) ) {
-						foreach ( $tb['data'] as $r ) { $cols = max( $cols, is_array( $r ) ? count( $r ) : 0 ); }
+					$tb_data = ( isset( $tb['data'] ) && is_array( $tb['data'] ) ) ? $tb['data'] : array();
+					$tb_name = ( isset( $tb['name'] ) && is_scalar( $tb['name'] ) ) ? (string) $tb['name'] : ( 'Table ' . $id );
+					$rows    = count( $tb_data );
+					$cols    = 0;
+					foreach ( $tb_data as $r ) {
+						$cols = max( $cols, is_array( $r ) ? count( $r ) : 0 );
 					}
 					?>
 					<tr data-id="<?php echo (int) $id; ?>">
 						<td><?php echo (int) $id; ?></td>
-						<td class="ht-tbl-name"><strong><?php echo esc_html( $tb['name'] ); ?></strong></td>
+						<td class="ht-tbl-name"><strong><?php echo esc_html( $tb_name ); ?></strong></td>
 						<td><?php echo (int) $rows . ' × ' . (int) $cols; ?></td>
 						<td><code class="ht-tbl-sc">[ht-table id="<?php echo (int) $id; ?>"]</code></td>
 						<td>
@@ -1522,8 +1630,11 @@ function horsetools_tables_page() {
 							<button type="button" class="button ht-tbl-dup"><?php esc_html_e( 'Duplicate', 'horse-tools' ); ?></button>
 							<button type="button" class="button ht-tbl-del"><?php esc_html_e( 'Delete', 'horse-tools' ); ?></button>
 							<button type="button" class="button ht-tbl-csv"><?php esc_html_e( 'Export CSV', 'horse-tools' ); ?></button>
-							<?php if ( ! empty( $tb['sheet'] ) ) : ?>
-								<button type="button" class="button ht-tbl-sync" title="<?php echo esc_attr( $tb['sheet'] ); ?>"><?php esc_html_e( 'Sync from Sheet', 'horse-tools' ); ?></button>
+							<?php
+							$tb_sheet = ( isset( $tb['sheet'] ) && is_scalar( $tb['sheet'] ) ) ? (string) $tb['sheet'] : '';
+							if ( '' !== $tb_sheet ) :
+								?>
+								<button type="button" class="button ht-tbl-sync" title="<?php echo esc_attr( $tb_sheet ); ?>"><?php esc_html_e( 'Sync from Sheet', 'horse-tools' ); ?></button>
 							<?php endif; ?>
 						</td>
 					</tr>
@@ -1562,7 +1673,7 @@ function horsetools_tables_page() {
 					sync: payload.sync || 'off',
 					css: payload.css || ''
 				}, function ( res ) {
-					if ( res && res.success ) { location.reload(); } else { alert( STR.fail ); }
+					if ( res && res.success ) { location.reload(); } else { alert( ( res && res.data && res.data.msg ) ? res.data.msg : STR.fail ); }
 				} );
 			}, { mode: 'save', id: id, initial: initial } );
 		}
@@ -1578,18 +1689,22 @@ function horsetools_tables_page() {
 					var init = STORE[ id ] || null;
 					save( parseInt( id, 10 ), init );
 				} else if ( e.target.classList.contains( 'ht-tbl-dup' ) ) {
-					post( 'horsetools_tbl_duplicate', { id: id }, function ( res ) { if ( res && res.success ) { location.reload(); } else { alert( STR.fail ); } } );
+					post( 'horsetools_tbl_duplicate', { id: id }, function ( res ) { if ( res && res.success ) { location.reload(); } else { alert( ( res && res.data && res.data.msg ) ? res.data.msg : STR.fail ); } } );
 				} else if ( e.target.classList.contains( 'ht-tbl-csv' ) ) {
 					// Client-side CSV export: BOM so Excel opens UTF-8 (Vietnamese)
-					// correctly; every cell quoted.
+					// correctly; every cell quoted and formula triggers neutralized.
 					var tbl = STORE[ id ];
 					if ( ! tbl ) { return; }
 					var csv = ( tbl.data || [] ).map( function ( row ) {
 						return row.map( function ( cell ) {
-							return '"' + String( cell == null ? '' : cell ).replace( /"/g, '""' ) + '"';
+							var s = String( cell == null ? '' : cell );
+							if ( /^[ \t\r\n]*[=+\-@]|^[\t\r]/.test( s ) ) {
+								s = "'" + s;
+							}
+							return '"' + s.replace( /"/g, '""' ) + '"';
 						} ).join( ',' );
 					} ).join( '\r\n' );
-					var blob = new Blob( [ '﻿' + csv ], { type: 'text/csv;charset=utf-8' } );
+					var blob = new Blob( [ '\uFEFF' + csv ], { type: 'text/csv;charset=utf-8' } );
 					var a = document.createElement( 'a' );
 					a.href = URL.createObjectURL( blob );
 					a.download = 'ht-table-' + id + '.csv';
@@ -1616,7 +1731,7 @@ function horsetools_tables_page() {
 					// click arms the button for 4 s, second click deletes.
 					var b = e.target;
 					if ( b.dataset.armed === '1' ) {
-						post( 'horsetools_tbl_delete', { id: id }, function ( res ) { if ( res && res.success ) { location.reload(); } else { alert( STR.fail ); } } );
+						post( 'horsetools_tbl_delete', { id: id }, function ( res ) { if ( res && res.success ) { location.reload(); } else { alert( ( res && res.data && res.data.msg ) ? res.data.msg : STR.fail ); } } );
 						return;
 					}
 					b.dataset.armed = '1';
@@ -1655,16 +1770,23 @@ function horsetools_if_shortcode( $atts, $content = '' ) {
 		$atts,
 		'ht-if'
 	);
-	$parts = preg_split( '/\[ht-else\s*\/?\]/', (string) $content, 2 );
-	$yes   = $parts[0];
-	$no    = isset( $parts[1] ) ? $parts[1] : '';
-	$pass  = horsetools_condition_passes( array(
-		'device'    => strtolower( $atts['device'] ),
-		'login'     => strtolower( $atts['login'] ),
-		'role'      => sanitize_key( $atts['role'] ),
-		'no_admin'  => in_array( strtolower( (string) $atts['admin'] ), array( 'hide', '1', 'yes', 'true' ), true ),
-		'date_from' => $atts['from'],
-		'date_to'   => $atts['to'],
+	$raw_content = is_scalar( $content ) ? (string) $content : '';
+	$parts       = preg_split( '/\[ht-else\s*\/?\]/', $raw_content, 2 );
+	$yes         = $parts[0];
+	$no          = isset( $parts[1] ) ? $parts[1] : '';
+	$raw_device  = is_scalar( $atts['device'] ) ? (string) $atts['device'] : '';
+	$raw_login   = is_scalar( $atts['login'] ) ? (string) $atts['login'] : '';
+	$raw_role    = is_scalar( $atts['role'] ) ? (string) $atts['role'] : '';
+	$raw_admin   = is_scalar( $atts['admin'] ) ? (string) $atts['admin'] : '';
+	$raw_from    = is_scalar( $atts['from'] ) ? (string) $atts['from'] : '';
+	$raw_to      = is_scalar( $atts['to'] ) ? (string) $atts['to'] : '';
+	$pass        = horsetools_condition_passes( array(
+		'device'    => strtolower( $raw_device ),
+		'login'     => strtolower( $raw_login ),
+		'role'      => sanitize_key( $raw_role ),
+		'no_admin'  => in_array( strtolower( $raw_admin ), array( 'hide', '1', 'yes', 'true' ), true ),
+		'date_from' => $raw_from,
+		'date_to'   => $raw_to,
 	) );
 	return do_shortcode( $pass ? $yes : $no );
 }
@@ -1705,6 +1827,9 @@ add_action( 'init', function () {
 		return;
 	}
 	foreach ( $disabled as $tag ) {
+		if ( ! is_scalar( $tag ) ) {
+			continue;
+		}
 		$tag = sanitize_key( $tag );
 		if ( '' !== $tag && shortcode_exists( $tag ) ) {
 			remove_shortcode( $tag );

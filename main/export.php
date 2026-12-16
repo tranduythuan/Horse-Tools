@@ -79,7 +79,7 @@ function horsetools_import_parse( $raw ) {
 		$legacy = array(
 			'tool'      => 'horsetools_settings',
 			'code'      => 'horsetools_code_settings',
-			'clean'     => 'horsetools_extend_settings',
+			'clean'     => 'horsetools_clean_settings',
 			'font'      => 'horsetools_fontset_settings',
 			'redirect'  => 'horsetools_redirects_settings',
 			'index'     => 'horsetools_gindex_settings',
@@ -153,15 +153,28 @@ function horsetools_import_apply( array $incoming ) {
 	}
 	update_option( 'horsetools_config_backup', $backup, false );
 
-	$applied = array();
+	$allowed   = horsetools_export_option_names();
+	$callbacks = function_exists( 'horsetools_sanitize_callbacks' ) ? horsetools_sanitize_callbacks() : array();
+	$applied   = array();
 	foreach ( $incoming as $option => $value ) {
-		if ( 'horsetools_clean_settings' === $option && function_exists( 'horsetools_sanitize_clean' ) ) {
+		if ( ! in_array( $option, $allowed, true ) ) {
+			continue;
+		}
+		if ( is_array( $value ) && defined( 'HORSETOOLS_SCOPE_FIELD' ) ) {
+			unset( $value[ HORSETOOLS_SCOPE_FIELD ] );
+		}
+		if ( isset( $callbacks[ $option ] ) && function_exists( $callbacks[ $option ] ) ) {
+			$value = call_user_func( $callbacks[ $option ], $value );
+		} elseif ( 'horsetools_clean_settings' === $option && function_exists( 'horsetools_sanitize_clean' ) ) {
 			$value = horsetools_sanitize_clean( $value );
 		} elseif ( function_exists( 'horsetools_sanitize_settings_array' ) ) {
 			$value = horsetools_sanitize_settings_array( $value );
 		}
 		update_option( $option, $value );
 		$applied[] = $option;
+	}
+	if ( function_exists( 'horsetools_opt_flush' ) ) {
+		horsetools_opt_flush();
 	}
 	return $applied;
 }
@@ -187,6 +200,9 @@ function horsetools_import_undo() {
 		}
 	}
 	delete_option( 'horsetools_config_backup' );
+	if ( function_exists( 'horsetools_opt_flush' ) ) {
+		horsetools_opt_flush();
+	}
 	return true;
 }
 
@@ -331,10 +347,8 @@ function horsetools_preset_merged( array $preset ) {
 }
 
 function horsetools_export_options_page( $embed = false ) {
-	$payload  = horsetools_export_payload();
-	$json     = wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-	$notice   = '';        // rendered above the form: array( type, html )
-	$preview  = null;      // diff to show, plus the raw data to re-post
+	$notice    = '';        // rendered above the form: array( type, html )
+	$preview   = null;      // diff to show, plus the raw data to re-post
 	$did_apply = false;
 
 	// Handle the three POST actions. All share one nonce.
@@ -350,7 +364,7 @@ function horsetools_export_options_page( $embed = false ) {
 				? array( 'ok', esc_html__( 'The previous configuration has been restored.', 'horse-tools' ) )
 				: array( 'err', esc_html__( 'There is no backup to restore.', 'horse-tools' ) );
 		} elseif ( isset( $_POST['horsetools_preset_apply'] ) ) {
-			$id      = isset( $_POST['horsetools_preset'] ) ? sanitize_key( wp_unslash( $_POST['horsetools_preset'] ) ) : '';
+			$id      = ( isset( $_POST['horsetools_preset'] ) && is_string( $_POST['horsetools_preset'] ) ) ? sanitize_key( wp_unslash( $_POST['horsetools_preset'] ) ) : '';
 			$presets = horsetools_presets();
 			if ( isset( $presets[ $id ] ) ) {
 				$merged    = horsetools_preset_merged( $presets[ $id ] );
@@ -368,7 +382,7 @@ function horsetools_export_options_page( $embed = false ) {
 				$notice = array( 'err', esc_html__( 'That preset does not exist.', 'horse-tools' ) );
 			}
 		} else {
-			$raw      = isset( $_POST['horsetools_export_tool'] ) ? wp_unslash( $_POST['horsetools_export_tool'] ) : '';
+			$raw      = ( isset( $_POST['horsetools_export_tool'] ) && is_string( $_POST['horsetools_export_tool'] ) ) ? wp_unslash( $_POST['horsetools_export_tool'] ) : '';
 			$incoming = horsetools_import_parse( $raw );
 
 			if ( null === $incoming ) {
@@ -396,8 +410,11 @@ function horsetools_export_options_page( $embed = false ) {
 		}
 	}
 
-	$module_map = array_flip( horsetools_module_map() ); // option name => module key, for labels
-	$has_backup = ( false !== get_option( 'horsetools_config_backup', false ) );
+	$payload     = horsetools_export_payload();
+	$json        = wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	$module_map  = array_flip( horsetools_module_map() ); // option name => module key, for labels
+	$has_backup  = ( false !== get_option( 'horsetools_config_backup', false ) );
+	$form_action = admin_url( 'admin.php?page=horsetools-tools-options' . ( $embed ? '#tl-tab9' : '' ) );
 
 	ob_start();
 	?>
@@ -408,12 +425,12 @@ function horsetools_export_options_page( $embed = false ) {
 	  <div class="ht-box">
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer" aria-label="Horse Tools">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-arrows-left-right"></i> <?php _e( 'BACKUP', 'horse-tools' ); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-adjustments-check"></i> <?php _e( 'PRESETS', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-arrows-left-right" aria-hidden="true"></i> <?php esc_html_e( 'BACKUP', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-adjustments-check" aria-hidden="true"></i> <?php esc_html_e( 'PRESETS', 'horse-tools' ); ?></button>
 		</div>
 		<div class="ht-main">
 		<?php endif; ?>
@@ -427,32 +444,32 @@ function horsetools_export_options_page( $embed = false ) {
 			<div class="sotab-box htbox" id="tab1">
 
 			<div class="ht-card">
-			  <h3><i class="ti ti-download"></i> <?php _e( 'Export', 'horse-tools' ); ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e( 'This includes every setting group, whether or not its module is currently enabled. Uploaded font files are not included — they live on this site.', 'horse-tools' ); ?></p>
+			  <h3><i class="ti ti-download" aria-hidden="true"></i> <?php esc_html_e( 'Export', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb" aria-hidden="true"></i> <?php esc_html_e( 'This includes every setting group, whether or not its module is currently enabled. Uploaded font files are not included — they live on this site.', 'horse-tools' ); ?></p>
 				<p>
 				<textarea style="height:250px" class="ht-code-textarea" id="horsetools-json" readonly><?php echo esc_textarea( $json ); ?></textarea>
 				</p>
-				<button type="button" id="horsetools-dow-json"><i class="ti ti-download"></i> <?php _e( 'Download .json', 'horse-tools' ); ?></button>
+				<button type="button" id="horsetools-dow-json"><i class="ti ti-download" aria-hidden="true"></i> <?php esc_html_e( 'Download .json', 'horse-tools' ); ?></button>
 			</div>
 
 			<div class="ht-card">
-			  <h3><i class="ti ti-upload"></i> <?php _e( 'Import', 'horse-tools' ); ?></h3>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=horsetools-tools-options' ) ); ?>">
-				<?php wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce' ); ?>
+			  <h3><i class="ti ti-upload" aria-hidden="true"></i> <?php esc_html_e( 'Import', 'horse-tools' ); ?></h3>
+				<form method="post" action="<?php echo esc_url( $form_action ); ?>">
+				<?php echo str_replace( 'id="horsetools_import_nonce"', 'id="horsetools_import_nonce_import"', (string) wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- built by wp_nonce_field() ?>
 				<p>
 				<textarea style="height:200px" class="ht-code-textarea" id="horsetools-import-json" name="horsetools_export_tool" placeholder="<?php esc_attr_e( 'Paste an export here, or upload a .json file', 'horse-tools' ); ?>"><?php echo isset( $preview['raw'] ) ? esc_textarea( $preview['raw'] ) : ''; ?></textarea>
 				</p>
 				<input type="file" id="horsetools-upload-json" accept=".json,application/json" style="display:none;" />
-				<button type="button" id="horsetools-upload-button"><i class="ti ti-file-upload"></i> <?php _e( 'Choose a file', 'horse-tools' ); ?></button>
+				<button type="button" id="horsetools-upload-button"><i class="ti ti-file-upload" aria-hidden="true"></i> <?php esc_html_e( 'Choose a file', 'horse-tools' ); ?></button>
 
 				<?php if ( $preview && ! empty( $preview['diff'] ) ) : ?>
-					<h4><?php _e( 'These groups will change', 'horse-tools' ); ?></h4>
+					<h4><?php esc_html_e( 'These groups will change', 'horse-tools' ); ?></h4>
 					<table class="ht-diff-table">
 						<thead><tr>
-							<th><?php _e( 'Setting group', 'horse-tools' ); ?></th>
-							<th><?php _e( 'Added', 'horse-tools' ); ?></th>
-							<th><?php _e( 'Changed', 'horse-tools' ); ?></th>
-							<th><?php _e( 'Removed', 'horse-tools' ); ?></th>
+							<th><?php esc_html_e( 'Setting group', 'horse-tools' ); ?></th>
+							<th><?php esc_html_e( 'Added', 'horse-tools' ); ?></th>
+							<th><?php esc_html_e( 'Changed', 'horse-tools' ); ?></th>
+							<th><?php esc_html_e( 'Removed', 'horse-tools' ); ?></th>
 						</tr></thead>
 						<tbody>
 						<?php foreach ( $preview['diff'] as $option => $d ) :
@@ -466,13 +483,13 @@ function horsetools_export_options_page( $embed = false ) {
 						<?php endforeach; ?>
 						</tbody>
 					</table>
-					<p class="ht-note ht-note-red"><i class="ti ti-bulb"></i> <?php _e( 'Applying overwrites these groups with the imported values. A one-click backup is kept so you can undo it.', 'horse-tools' ); ?></p>
+					<p class="ht-note ht-note-red"><i class="ti ti-bulb" aria-hidden="true"></i> <?php esc_html_e( 'Applying overwrites these groups with the imported values. A one-click backup is kept so you can undo it.', 'horse-tools' ); ?></p>
 					<div class="ht-submit">
-						<button type="submit" name="horsetools_import_apply"><i class="ti ti-file-import"></i> <?php _e( 'Apply import', 'horse-tools' ); ?></button>
+						<button type="submit" name="horsetools_import_apply"><i class="ti ti-file-import" aria-hidden="true"></i> <?php esc_html_e( 'Apply import', 'horse-tools' ); ?></button>
 					</div>
 				<?php else : ?>
 					<div class="ht-submit">
-						<button type="submit" name="horsetools_import_preview"><i class="ti ti-eye"></i> <?php _e( 'Preview changes', 'horse-tools' ); ?></button>
+						<button type="submit" name="horsetools_import_preview"><i class="ti ti-eye" aria-hidden="true"></i> <?php esc_html_e( 'Preview changes', 'horse-tools' ); ?></button>
 					</div>
 				<?php endif; ?>
 				</form>
@@ -480,12 +497,12 @@ function horsetools_export_options_page( $embed = false ) {
 
 			<?php if ( $has_backup ) : ?>
 			<div class="ht-card">
-			  <h3><i class="ti ti-rotate"></i> <?php _e( 'Undo the last import', 'horse-tools' ); ?></h3>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e( 'The configuration from before your most recent import is stored. Restoring reverts every group to that snapshot.', 'horse-tools' ); ?></p>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=horsetools-tools-options' ) ); ?>">
-					<?php wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce' ); ?>
+			  <h3><i class="ti ti-rotate" aria-hidden="true"></i> <?php esc_html_e( 'Undo the last import', 'horse-tools' ); ?></h3>
+				<p class="ht-note"><i class="ti ti-bulb" aria-hidden="true"></i> <?php esc_html_e( 'The configuration from before your most recent import is stored. Restoring reverts every group to that snapshot.', 'horse-tools' ); ?></p>
+				<form method="post" action="<?php echo esc_url( $form_action ); ?>">
+					<?php echo str_replace( 'id="horsetools_import_nonce"', 'id="horsetools_import_nonce_undo"', (string) wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- built by wp_nonce_field() ?>
 					<div class="ht-submit">
-						<button type="submit" name="horsetools_import_undo"><i class="ti ti-rotate"></i> <?php _e( 'Restore previous configuration', 'horse-tools' ); ?></button>
+						<button type="submit" name="horsetools_import_undo"><i class="ti ti-rotate" aria-hidden="true"></i> <?php esc_html_e( 'Restore previous configuration', 'horse-tools' ); ?></button>
 					</div>
 				</form>
 			</div>
@@ -494,21 +511,21 @@ function horsetools_export_options_page( $embed = false ) {
 			</div>
 
 			<div class="sotab-box htbox" id="tab2" style="display:none">
-			<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e( 'One click applies a set of recommended settings for your kind of site. Presets only turn options on and tune a few values — they never switch off anything you have already enabled, and a one-click Undo is always kept.', 'horse-tools' ); ?></p>
+			<p class="ht-note"><i class="ti ti-bulb" aria-hidden="true"></i> <?php esc_html_e( 'One click applies a set of recommended settings for your kind of site. Presets only turn options on and tune a few values — they never switch off anything you have already enabled, and a one-click Undo is always kept.', 'horse-tools' ); ?></p>
 			<?php foreach ( horsetools_presets() as $preset_id => $preset ) : ?>
 				<div class="ht-card ht-preset">
-				  <h3><i class="ti ti-<?php echo esc_attr( $preset['icon'] ); ?>"></i> <?php echo esc_html( $preset['label'] ); ?></h3>
-					<p class="ht-note"><i class="ti ti-bulb"></i> <?php echo esc_html( $preset['desc'] ); ?></p>
+				  <h3><i class="ti ti-<?php echo esc_attr( $preset['icon'] ); ?>" aria-hidden="true"></i> <?php echo esc_html( $preset['label'] ); ?></h3>
+					<p class="ht-note"><i class="ti ti-bulb" aria-hidden="true"></i> <?php echo esc_html( $preset['desc'] ); ?></p>
 					<ul class="ht-preset-list">
 						<?php foreach ( $preset['items'] as $item ) : ?>
-							<li><i class="ti ti-circle-check"></i> <?php echo esc_html( $item ); ?></li>
+							<li><i class="ti ti-circle-check" aria-hidden="true"></i> <?php echo esc_html( $item ); ?></li>
 						<?php endforeach; ?>
 					</ul>
-					<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=horsetools-tools-options' ) ); ?>">
-						<?php wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce' ); ?>
+					<form method="post" action="<?php echo esc_url( $form_action ); ?>">
+						<?php echo str_replace( 'id="horsetools_import_nonce"', 'id="horsetools_import_nonce_preset_' . esc_attr( sanitize_key( $preset_id ) ) . '"', (string) wp_nonce_field( 'horsetools_import', 'horsetools_import_nonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- built by wp_nonce_field() ?>
 						<input type="hidden" name="horsetools_preset" value="<?php echo esc_attr( $preset_id ); ?>" />
 						<div class="ht-submit">
-							<button type="submit" name="horsetools_preset_apply"><i class="ti ti-wand"></i> <?php _e( 'Apply this preset', 'horse-tools' ); ?></button>
+							<button type="submit" name="horsetools_preset_apply"><i class="ti ti-wand" aria-hidden="true"></i> <?php esc_html_e( 'Apply this preset', 'horse-tools' ); ?></button>
 						</div>
 					</form>
 				</div>
@@ -529,40 +546,53 @@ function horsetools_export_options_page( $embed = false ) {
 
 	<script type="text/javascript">
 	document.addEventListener('DOMContentLoaded', function () {
+		<?php if ( $embed && ( $notice || $preview ) ) : ?>
+		if (typeof window.httab === 'function') {
+			var backupBtn = document.querySelector('[onclick*="tl-tab9"]');
+			window.httab(backupBtn ? { currentTarget: backupBtn } : null, 'tl-tab9');
+		}
+		<?php endif; ?>
+
 		var dl = document.getElementById('horsetools-dow-json');
 		var out = document.getElementById('horsetools-json');
-		dl.addEventListener('click', function () {
-			var data = out.value;
-			if (!data.trim()) { return; }
-			var d = new Date();
-			var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-			var blob = new Blob([data], { type: 'application/json' });
-			var url = URL.createObjectURL(blob);
-			var a = document.createElement('a');
-			a.href = url;
-			a.download = 'horse-tools-' + stamp + '.json';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			URL.revokeObjectURL(url);
-		});
+		if (dl && out) {
+			dl.addEventListener('click', function () {
+				var data = out.value;
+				if (!data.trim()) { return; }
+				var d = new Date();
+				var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+				var blob = new Blob([data], { type: 'application/json' });
+				var url = URL.createObjectURL(blob);
+				var a = document.createElement('a');
+				a.href = url;
+				a.download = 'horse-tools-' + stamp + '.json';
+				document.body.appendChild(a);
+				a.click();
+				document.body.removeChild(a);
+				URL.revokeObjectURL(url);
+			});
+		}
 
 		var pick = document.getElementById('horsetools-upload-button');
 		var input = document.getElementById('horsetools-upload-json');
 		var box = document.getElementById('horsetools-import-json');
-		pick.addEventListener('click', function () { input.click(); });
-		input.addEventListener('change', function (e) {
-			var file = e.target.files[0];
-			if (!file) { return; }
-			var reader = new FileReader();
-			reader.onload = function (ev) { box.value = ev.target.result; };
-			reader.readAsText(file);
-			input.value = '';
-		});
+		if (pick && input && box) {
+			pick.addEventListener('click', function () { input.click(); });
+			input.addEventListener('change', function (e) {
+				var file = e.target.files && e.target.files[0];
+				if (!file) { return; }
+				var reader = new FileReader();
+				reader.onload = function (ev) { box.value = ev.target.result; };
+				reader.readAsText(file);
+				input.value = '';
+			});
+		}
 	});
 	</script>
 	<?php
-	require_once( HORSETOOLS_DIR . 'main/style.php' );
+	if ( ! $embed ) {
+		require_once( HORSETOOLS_DIR . 'main/style.php' );
+	}
 	echo ob_get_clean();
 }
 function horsetools_export_options_link() {

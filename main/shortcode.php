@@ -11,16 +11,16 @@ function horsetools_shortcode_options_page() {
 	  <div class="ht-box">
 		<div class="ht-menu">
 			<div class="ht-logo ht-logoquay">
-			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank">
+			<a class="ht-logoquaya" href="https://tranduythuan.com/" target="_blank" rel="noopener noreferrer">
 			<span><?php horsetools_logo(); ?></span>
 			</a>
 			</div>
-			<button class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-lock"></i> <?php _e('LOCKVIP', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-signature"></i> <?php _e('SIGN', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-calendar"></i> <?php _e('DATE', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab4')"><i class="ti ti-download"></i> <?php _e('GGET', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab5')"><i class="ti ti-mood-smile"></i> <?php _e('ICON', 'horse-tools'); ?></button>
-			<button class="sotab" onclick="httab(event, 'tab6')"><i class="ti ti-file-code"></i> <?php _e('SNIPPETS', 'horse-tools'); ?></button>
+			<button type="button" class="sotab sotab-select" onclick="httab(event, 'tab1')"><i class="ti ti-lock" aria-hidden="true"></i> <?php esc_html_e( 'LOCKVIP', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab2')"><i class="ti ti-signature" aria-hidden="true"></i> <?php esc_html_e( 'SIGN', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab3')"><i class="ti ti-calendar" aria-hidden="true"></i> <?php esc_html_e( 'DATE', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab4')"><i class="ti ti-download" aria-hidden="true"></i> <?php esc_html_e( 'GGET', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab5')"><i class="ti ti-mood-smile" aria-hidden="true"></i> <?php esc_html_e( 'ICON', 'horse-tools' ); ?></button>
+			<button type="button" class="sotab" onclick="httab(event, 'tab6')"><i class="ti ti-file-code" aria-hidden="true"></i> <?php esc_html_e( 'SNIPPETS', 'horse-tools' ); ?></button>
 		</div>
 
 		<div class="ht-main">
@@ -33,39 +33,38 @@ function horsetools_shortcode_options_page() {
 			<?php settings_fields('horsetools_shortcode_settings_group'); ?> 
 			<!-- LOCKVIP -->
 			<div class="sotab-box htbox" id="tab1" >
-			<h2><?php _e('LOCKVIP', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'LOCKVIP', 'horse-tools' ); ?></h2>
 			<div class="ht-card">
-			  <h3><i class="ti ti-lock"></i> <?php _e('Shortcode content visible only to group of users', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-lock"></i> <?php esc_html_e( 'Shortcode content visible only to group of users', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s1', __( 'Enable shortcode lock', 'horse-tools' ), array(
 					'module'  => 'shortcode',
 					'tab'     => 'LOCKVIP',
 					'section' => 'Shortcode content visible only to group of users',
 				) ); ?>
 				<?php
-				$roles = get_editable_roles();
+				$roles    = get_editable_roles();
+				$cur_role = ( isset( $horsetools_shortcode_options['shortcode-s11'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s11'] ) ) ? (string) $horsetools_shortcode_options['shortcode-s11'] : '';
 				echo '<select name="horsetools_shortcode_settings[shortcode-s11]">';
-				echo '<option value="">Default</option>';
-				foreach ($roles as $role_name => $role_info) {
-					if ( true ) { // all roles selectable; horsetools_user_meets_role() ranks them
-					if(isset($horsetools_shortcode_options['shortcode-s11']) && $horsetools_shortcode_options['shortcode-s11'] == $role_name) { $selected = 'selected="selected"'; } else { $selected = NULL; }
-					echo '<option value="'. $role_name .'" '. $selected .'>'. $role_name .'</option>';
-					}
+				echo '<option value="">' . esc_html__( 'Default', 'horse-tools' ) . '</option>';
+				foreach ( $roles as $role_name => $role_info ) {
+					// All roles selectable; horsetools_user_meets_role() ranks them.
+					echo '<option value="' . esc_attr( $role_name ) . '" ' . selected( $cur_role, $role_name, false ) . '>' . esc_html( $role_name ) . '</option>';
 				}
 				echo '</select>';
 				?>
-				<label class="ht-right-text"><?php _e('Role', 'horse-tools'); ?></label>
+				<label class="ht-right-text"><?php esc_html_e( 'Role', 'horse-tools' ); ?></label>
 				<p>
-				<textarea style="height:100px;" class="ht-code-textarea" name="horsetools_shortcode_settings[shortcode-s12]" placeholder="<?php _e('Enter note content', 'horse-tools'); ?>"><?php if(!empty($horsetools_shortcode_options['shortcode-s12'])){echo esc_textarea($horsetools_shortcode_options['shortcode-s12']);} ?></textarea>
+				<textarea style="height:100px;" class="ht-code-textarea" name="horsetools_shortcode_settings[shortcode-s12]" placeholder="<?php esc_attr_e( 'Enter note content', 'horse-tools' ); ?>"><?php if ( ! empty( $horsetools_shortcode_options['shortcode-s12'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s12'] ) ) { echo esc_textarea( (string) $horsetools_shortcode_options['shortcode-s12'] ); } ?></textarea>
 				</p>
-				<input class="ht-input-big ht-view-in" type="text" value="[vip] <?php _e('Content to be hidden', 'horse-tools'); ?> [/vip]"/>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('This shortcode allows you to lock any content, and only the selected group of logged-in users can view it', 'horse-tools'); ?></p>     
+				<input class="ht-input-big ht-view-in" type="text" value="<?php echo esc_attr( '[vip] ' . __( 'Content to be hidden', 'horse-tools' ) . ' [/vip]' ); ?>"/>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'This shortcode allows you to lock any content, and only the selected group of logged-in users can view it', 'horse-tools' ); ?></p>
 			</div>
 			</div>
 			<!-- SIGN -->
 			<div class="sotab-box htbox" id="tab2" style="display:none">
-			<h2><?php _e('SIGN', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'SIGN', 'horse-tools' ); ?></h2>
 			<div class="ht-card">
-			  <h3><i class="ti ti-signature"></i> <?php _e('Signature shortcode', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-signature"></i> <?php esc_html_e( 'Signature shortcode', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s2', __( 'Enable signature shortcode', 'horse-tools' ), array(
 					'module'  => 'shortcode',
 					'tab'     => 'SIGN',
@@ -73,7 +72,7 @@ function horsetools_shortcode_options_page() {
 				) ); ?>
 				<div class="ht-classic">
 				<?php
-				$shortcode_s21 = !empty($horsetools_shortcode_options['shortcode-s21']) ? wp_kses_post($horsetools_shortcode_options['shortcode-s21']) : '';
+				$shortcode_s21 = ( ! empty( $horsetools_shortcode_options['shortcode-s21'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s21'] ) ) ? wp_kses_post( (string) $horsetools_shortcode_options['shortcode-s21'] ) : '';
 				ob_start();
 				wp_editor(
 					$shortcode_s21,
@@ -90,40 +89,42 @@ function horsetools_shortcode_options_page() {
 				<p>
 				<input class="ht-input-big ht-view-in" type="text" value="[sign]"/>
 				</p>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('If you want to display your signature anywhere, you can create content above and then use the generated shortcode at your desired location', 'horse-tools'); ?></p>   				
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'If you want to display your signature anywhere, you can create content above and then use the generated shortcode at your desired location', 'horse-tools' ); ?></p>
 			</div>
 			</div>
 			<!-- DATE -->
 			<div class="sotab-box htbox" id="tab3" style="display:none">
-			<h2><?php _e('DATE', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'DATE', 'horse-tools' ); ?></h2>
 			<div class="ht-card">
-			  <h3><i class="ti ti-calendar"></i> <?php _e('Shortcode to display date', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-calendar"></i> <?php esc_html_e( 'Shortcode to display date', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s3', __( 'Enable date shortcode', 'horse-tools' ), array(
 					'module'  => 'shortcode',
 					'tab'     => 'DATE',
 					'section' => 'Shortcode to display date',
 				) ); ?>
 				<p>
-				<?php $styles = array('VI', 'EN'); ?>
-				<select name="horsetools_shortcode_settings[shortcode-s31]"> 
-				<?php foreach($styles as $style) { ?> 
-				<?php if(isset($horsetools_shortcode_options['shortcode-s31']) && $horsetools_shortcode_options['shortcode-s31'] == $style) { $selected = 'selected="selected"'; } else { $selected = ''; } ?>
-				<option value="<?php echo $style; ?>" <?php echo $selected; ?>><?php echo $style; ?></option> 
-				<?php } ?> 
+				<?php
+				$styles    = array( 'VI', 'EN' );
+				$cur_style = ( isset( $horsetools_shortcode_options['shortcode-s31'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s31'] ) ) ? (string) $horsetools_shortcode_options['shortcode-s31'] : '';
+				?>
+				<select name="horsetools_shortcode_settings[shortcode-s31]">
+				<?php foreach ( $styles as $style ) { ?>
+				<option value="<?php echo esc_attr( $style ); ?>" <?php selected( $cur_style, $style ); ?>><?php echo esc_html( $style ); ?></option>
+				<?php } ?>
 				</select>
-				<label class="ht-right-text"><?php _e('Display type', 'horse-tools'); ?></label>
+				<label class="ht-right-text"><?php esc_html_e( 'Display type', 'horse-tools' ); ?></label>
 				</p>
 				<p><input class="ht-input-big ht-view-in" type="text" value="[titday]"/></p>
 				<p><input class="ht-input-big ht-view-in" type="text" value="[titmonth]"/></p>
 				<p><input class="ht-input-big ht-view-in" type="text" value="[tityear]"/></p>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('This shortcode is used to display the date in the post title. Please note that you need to enable the shortcode usage in the post title under the POST, PAGE section', 'horse-tools'); ?></p>   				
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'This shortcode is used to display the date in the post title. Please note that you need to enable the shortcode usage in the post title under the POST, PAGE section', 'horse-tools' ); ?></p>
 			</div>
 			</div>
 			<!-- GGET -->
 			<div class="sotab-box htbox" id="tab4" style="display:none">
-			<h2><?php _e('GGET', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'GGET', 'horse-tools' ); ?></h2>
 			<div class="ht-card">
-			  <h3><i class="ti ti-download"></i> <?php _e('Download button GGET shortcode', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-download"></i> <?php esc_html_e( 'Download button GGET shortcode', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s4', __( 'Enable GGET shortcode', 'horse-tools' ), array(
 					'module'  => 'shortcode',
 					'tab'     => 'GGET',
@@ -140,37 +141,37 @@ function horsetools_shortcode_options_page() {
 					'section' => 'Download button GGET shortcode',
 				) ); ?>
 				<p>
-				<input class="ht-input-small" placeholder="10" name="horsetools_shortcode_settings[shortcode-s41]" type="number" value="<?php if(!empty($horsetools_shortcode_options['shortcode-s41'])){echo $horsetools_shortcode_options['shortcode-s41'];} ?>"/>
-				<label class="ht-label-right"><?php _e('Enter waiting time', 'horse-tools'); ?></label>
+				<input class="ht-input-small" placeholder="10" name="horsetools_shortcode_settings[shortcode-s41]" type="number" value="<?php if ( ! empty( $horsetools_shortcode_options['shortcode-s41'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s41'] ) ) { echo esc_attr( (string) $horsetools_shortcode_options['shortcode-s41'] ); } ?>"/>
+				<label class="ht-label-right"><?php esc_html_e( 'Enter waiting time', 'horse-tools' ); ?></label>
 				</p>
 				<p style="display:flex;align-items:center;">
-				<input class="ht-input-color" name="horsetools_shortcode_settings[shortcode-s42]" type="text" data-coloris value="<?php if(!empty($horsetools_shortcode_options['shortcode-s42'])){echo $horsetools_shortcode_options['shortcode-s42'];} ?>"/>
-				<label class="ht-right-text"><?php _e('Select button color', 'horse-tools'); ?></label>
+				<input class="ht-input-color" name="horsetools_shortcode_settings[shortcode-s42]" type="text" data-coloris value="<?php if ( ! empty( $horsetools_shortcode_options['shortcode-s42'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s42'] ) ) { echo esc_attr( (string) $horsetools_shortcode_options['shortcode-s42'] ); } ?>"/>
+				<label class="ht-right-text"><?php esc_html_e( 'Select button color', 'horse-tools' ); ?></label>
 				</p>
 				<p style="display:flex;align-items:center;">
-				<input class="ht-input-color" name="horsetools_shortcode_settings[shortcode-s43]" type="text" data-coloris value="<?php if(!empty($horsetools_shortcode_options['shortcode-s43'])){echo $horsetools_shortcode_options['shortcode-s43'];} ?>"/>
-				<label class="ht-right-text"><?php _e('Select button border color', 'horse-tools'); ?></label>
+				<input class="ht-input-color" name="horsetools_shortcode_settings[shortcode-s43]" type="text" data-coloris value="<?php if ( ! empty( $horsetools_shortcode_options['shortcode-s43'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s43'] ) ) { echo esc_attr( (string) $horsetools_shortcode_options['shortcode-s43'] ); } ?>"/>
+				<label class="ht-right-text"><?php esc_html_e( 'Select button border color', 'horse-tools' ); ?></label>
 				</p>
 				<p class="ht-keo">
-				<input type="range" name="horsetools_shortcode_settings[shortcode-s44]" min="1" max="7" value="<?php if(!empty($horsetools_shortcode_options['shortcode-s44'])){echo sanitize_text_field($horsetools_shortcode_options['shortcode-s44']);} else { echo '2';} ?>" class="htslide" data-index="7">
-				<span><?php _e('Border size', 'horse-tools'); ?> <span id="demo7"></span> PX</span>
+				<input type="range" name="horsetools_shortcode_settings[shortcode-s44]" min="1" max="7" value="<?php echo ( ! empty( $horsetools_shortcode_options['shortcode-s44'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s44'] ) ) ? esc_attr( (string) $horsetools_shortcode_options['shortcode-s44'] ) : '2'; ?>" class="htslide" data-index="7">
+				<span><?php esc_html_e( 'Border size', 'horse-tools' ); ?> <span id="demo7"></span> PX</span>
 				</p>
 				<p class="ht-keo">
-				<input type="range" name="horsetools_shortcode_settings[shortcode-s45]" min="1" max="50" value="<?php if(!empty($horsetools_shortcode_options['shortcode-s45'])){echo sanitize_text_field($horsetools_shortcode_options['shortcode-s45']);} else { echo '10';} ?>" class="htslide" data-index="8">
-				<span><?php _e('Border radius', 'horse-tools'); ?> <span id="demo8"></span> PX</span>
+				<input type="range" name="horsetools_shortcode_settings[shortcode-s45]" min="1" max="50" value="<?php echo ( ! empty( $horsetools_shortcode_options['shortcode-s45'] ) && is_scalar( $horsetools_shortcode_options['shortcode-s45'] ) ) ? esc_attr( (string) $horsetools_shortcode_options['shortcode-s45'] ) : '10'; ?>" class="htslide" data-index="8">
+				<span><?php esc_html_e( 'Border radius', 'horse-tools' ); ?> <span id="demo8"></span> PX</span>
 				</p>
-				
-				<p><input class='ht-input-big ht-view-in' type='text' value='[gget url="<?php _e('Download link', 'horse-tools'); ?>"/]'/></p>
-				<p><input class='ht-input-big ht-view-in' type='text' value='[gget url="<?php _e('Download link', 'horse-tools'); ?>"] <?php _e('Button name', 'horse-tools'); ?> [/gget]' /></p>
-				<p><input class='ht-input-big ht-view-in' type='text' value='[gget aff="<?php _e('Other links', 'horse-tools'); ?>" url="<?php _e('Download link', 'horse-tools'); ?>"] <?php _e('Button name', 'horse-tools'); ?> [/gget]' /></p>
-				<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('This shortcode is used to create a download button with a timeout', 'horse-tools'); ?></p>  
+
+				<p><input class="ht-input-big ht-view-in" type="text" value="<?php echo esc_attr( sprintf( '[gget url="%s"/]', __( 'Download link', 'horse-tools' ) ) ); ?>"/></p>
+				<p><input class="ht-input-big ht-view-in" type="text" value="<?php echo esc_attr( sprintf( '[gget url="%s"] %s [/gget]', __( 'Download link', 'horse-tools' ), __( 'Button name', 'horse-tools' ) ) ); ?>"/></p>
+				<p><input class="ht-input-big ht-view-in" type="text" value="<?php echo esc_attr( sprintf( '[gget aff="%s" url="%s"] %s [/gget]', __( 'Other links', 'horse-tools' ), __( 'Download link', 'horse-tools' ), __( 'Button name', 'horse-tools' ) ) ); ?>"/></p>
+				<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'This shortcode is used to create a download button with a timeout', 'horse-tools' ); ?></p>
 			</div>
 			</div>
 			<!-- ICON -->
 			<div class="sotab-box htbox" id="tab5" style="display:none">
-			<h2><?php _e('ICON', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'ICON', 'horse-tools' ); ?></h2>
 			<div class="ht-card">
-			  <h3><i class="ti ti-mood-smile"></i> <?php _e('Insert icons anywhere with a shortcode', 'horse-tools') ?></h3>
+			  <h3><i class="ti ti-mood-smile"></i> <?php esc_html_e( 'Insert icons anywhere with a shortcode', 'horse-tools' ); ?></h3>
 				<?php horsetools_toggle( 'shortcode-s5', __( 'Enable the [ht-icon] shortcode', 'horse-tools' ), array(
 					'module'      => 'shortcode',
 					'tab'         => 'ICON',
@@ -179,28 +180,28 @@ function horsetools_shortcode_options_page() {
 				) ); ?>
 
 				<div class="ht-icon-guide">
-					<p><b><?php _e('How to use', 'horse-tools'); ?></b></p>
-					<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('Search below, click any icon to copy its ready-made shortcode, then paste it where you want the icon to appear.', 'horse-tools'); ?></p>
+					<p><b><?php esc_html_e( 'How to use', 'horse-tools' ); ?></b></p>
+					<p class="ht-note"><i class="ti ti-bulb"></i> <?php esc_html_e( 'Search below, click any icon to copy its ready-made shortcode, then paste it where you want the icon to appear.', 'horse-tools' ); ?></p>
 					<table class="ht-icon-usage">
 						<tr>
 							<td><code>[ht-icon name="heart"]</code></td>
-							<td><?php _e('The icon on its own.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'The icon on its own.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="heart" size="32"]</code></td>
-							<td><?php _e('Set the size in pixels.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Set the size in pixels.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="heart" color="#e11"]</code></td>
-							<td><?php _e('Set the colour (hex, rgb or a CSS name).', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Set the colour (hex, rgb or a CSS name).', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="loader" spin="1"]</code></td>
-							<td><?php _e('Spin it — handy for loaders.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Spin it — handy for loaders.', 'horse-tools' ); ?></td>
 						</tr>
 						<tr>
 							<td><code>[ht-icon name="phone" label="Call us"]</code></td>
-							<td><?php _e('Add a label so screen readers announce it.', 'horse-tools'); ?></td>
+							<td><?php esc_html_e( 'Add a label so screen readers announce it.', 'horse-tools' ); ?></td>
 						</tr>
 					</table>
 				</div>
@@ -211,7 +212,7 @@ function horsetools_shortcode_options_page() {
 						<span id="ht-icon-count" class="ht-icon-count"></span>
 					</div>
 					<div id="ht-icon-grid" class="ht-icon-grid" role="listbox" aria-label="<?php esc_attr_e( 'Icon picker', 'horse-tools' ); ?>">
-						<p class="ht-note ht-icon-loading"><i class="ti ti-loader-2 ht-icon-spin"></i> <?php _e('Loading icons…', 'horse-tools'); ?></p>
+						<p class="ht-note ht-icon-loading"><i class="ti ti-loader-2 ht-icon-spin"></i> <?php esc_html_e( 'Loading icons…', 'horse-tools' ); ?></p>
 					</div>
 					<div id="ht-icon-copied" class="ht-icon-copied" aria-live="polite"></div>
 				</div>
@@ -256,14 +257,17 @@ function horsetools_shortcode_options_page() {
 						toastTimer = setTimeout(function(){ toast.classList.remove('show'); }, 1600);
 					}
 
+					function fallbackCopy(text){
+						var ta = document.createElement('textarea');
+						ta.value = text; document.body.appendChild(ta); ta.select();
+						try { document.execCommand('copy'); showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); } catch(e){}
+						document.body.removeChild(ta);
+					}
 					function copy(text){
 						if (navigator.clipboard && navigator.clipboard.writeText) {
-							navigator.clipboard.writeText(text).then(function(){ showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); });
+							navigator.clipboard.writeText(text).then(function(){ showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); }, function(){ fallbackCopy(text); });
 						} else {
-							var ta = document.createElement('textarea');
-							ta.value = text; document.body.appendChild(ta); ta.select();
-							try { document.execCommand('copy'); showToast('<?php echo esc_js( __( 'Copied: ', 'horse-tools' ) ); ?>' + text); } catch(e){}
-							document.body.removeChild(ta);
+							fallbackCopy(text);
 						}
 					}
 
@@ -306,13 +310,13 @@ function horsetools_shortcode_options_page() {
 			</div>
 			<!-- SNIPPETS -->
 			<div class="sotab-box htbox" id="tab6" style="display:none">
-			<h2><?php _e('SNIPPETS', 'horse-tools'); ?></h2>
+			<h2><?php esc_html_e( 'SNIPPETS', 'horse-tools' ); ?></h2>
 			<?php require HORSETOOLS_DIR . 'main/section/snippets-screen.php'; ?>
 			</div>
 			<div class="ht-submit">
-				<button type="submit"><i class="ti ti-device-floppy"></i> <?php _e('SAVE CONTENT', 'horse-tools'); ?></button>
+				<button type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> <?php esc_html_e( 'SAVE CONTENT', 'horse-tools' ); ?></button>
 			</div>
-				<button id="ht-save-fast" type="submit"><i class="ti ti-device-floppy"></i></button>
+				<button id="ht-save-fast" type="submit" aria-label="<?php esc_attr_e( 'SAVE CONTENT', 'horse-tools' ); ?>" title="<?php esc_attr_e( 'SAVE CONTENT', 'horse-tools' ); ?>"><i class="ti ti-device-floppy" aria-hidden="true"></i></button>
 			</form>
 		</div>
 	  </div>
@@ -353,9 +357,11 @@ add_action('update_option_horsetools_shortcode_settings', 'horsetools_shortcode_
 /** Shared guard for every snippet AJAX endpoint. */
 function horsetools_snip_guard() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_snip', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_snip', 'nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 }
 
 /**
@@ -395,9 +401,9 @@ const HORSETOOLS_SNIP_PER_PAGE = 25;
 function horsetools_snip_req_args() {
 	// phpcs:disable WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
 	return array(
-		'search' => isset( $_POST['s'] ) ? sanitize_text_field( wp_unslash( $_POST['s'] ) ) : '',
-		'tag'    => isset( $_POST['tag'] ) ? sanitize_title( wp_unslash( $_POST['tag'] ) ) : '',
-		'page'   => isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1,
+		'search' => ( isset( $_POST['s'] ) && is_string( $_POST['s'] ) ) ? sanitize_text_field( wp_unslash( $_POST['s'] ) ) : '',
+		'tag'    => ( isset( $_POST['tag'] ) && is_string( $_POST['tag'] ) ) ? sanitize_title( wp_unslash( $_POST['tag'] ) ) : '',
+		'page'   => ( isset( $_POST['page'] ) && is_scalar( $_POST['page'] ) ) ? max( 1, (int) $_POST['page'] ) : 1,
 	);
 	// phpcs:enable WordPress.Security.NonceVerification
 }
@@ -413,7 +419,7 @@ function horsetools_snip_page_ajax() {
 add_action( 'wp_ajax_horsetools_snip_get', 'horsetools_snip_get_ajax' );
 function horsetools_snip_get_ajax() {
 	horsetools_snip_guard();
-	$slug = isset( $_POST['slug'] ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
+	$slug = ( isset( $_POST['slug'] ) && is_string( $_POST['slug'] ) ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
 	$snip = horsetools_snip_read( $slug );
 	if ( ! $snip ) {
 		wp_send_json_error( array( 'msg' => __( 'That snippet no longer exists.', 'horse-tools' ) ) );
@@ -431,7 +437,10 @@ function horsetools_snip_get_ajax() {
 
 /** Sanitise a comma/space separated tag string into a slug list. */
 function horsetools_snip_parse_tags( $raw ) {
-	$raw  = (string) $raw;
+	$raw  = is_string( $raw ) ? $raw : ( is_scalar( $raw ) ? (string) $raw : '' );
+	if ( '' === $raw ) {
+		return array();
+	}
 	$bits = preg_split( '/[,\n]+/', $raw );
 	$tags = array();
 	foreach ( (array) $bits as $b ) {
@@ -446,7 +455,7 @@ function horsetools_snip_parse_tags( $raw ) {
 add_action( 'wp_ajax_horsetools_snip_save', 'horsetools_snip_save_ajax' );
 function horsetools_snip_save_ajax() {
 	horsetools_snip_guard();
-	$slug = isset( $_POST['slug'] ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
+	$slug = ( isset( $_POST['slug'] ) && is_string( $_POST['slug'] ) ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
 	if ( '' === $slug ) {
 		wp_send_json_error( array( 'msg' => __( 'Give the snippet a name (letters, numbers and dashes).', 'horse-tools' ) ) );
 	}
@@ -455,35 +464,35 @@ function horsetools_snip_save_ajax() {
 	if ( in_array( $slug, $reserved, true ) ) {
 		wp_send_json_error( array( 'msg' => __( 'That name is reserved by another Horse Tools shortcode. Pick a different one.', 'horse-tools' ) ) );
 	}
-	$title   = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : $slug;
-	$content = isset( $_POST['content'] ) ? wp_unslash( $_POST['content'] ) : ''; // raw by design
+	$title   = ( isset( $_POST['title'] ) && is_string( $_POST['title'] ) ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : $slug;
+	$content = ( isset( $_POST['content'] ) && is_string( $_POST['content'] ) ) ? wp_unslash( $_POST['content'] ) : ''; // raw by design
 	if ( ! current_user_can( 'unfiltered_html' ) ) {
 		$content = wp_kses_post( $content );
 	}
-	$on      = isset( $_POST['on'] ) && '1' === (string) $_POST['on'];
+	$on      = isset( $_POST['on'] ) && is_scalar( $_POST['on'] ) && '1' === (string) $_POST['on'];
 
 	$in_list = function ( $key, $allowed ) {
-		$v = isset( $_POST[ $key ] ) ? sanitize_key( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
+		$v = ( isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ) ? sanitize_key( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
 		return in_array( $v, $allowed, true ) ? $v : '';
 	};
 	$valid_date = function ( $key ) {
-		$v = isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
+		$v = ( isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
 		return preg_match( '/^\d{4}-\d{2}-\d{2}$/', $v ) ? $v : '';
 	};
 
 	$prev = (array) horsetools_snip_read( $slug );
 	$snip = array(
 		'title'     => $title,
-		'desc'      => isset( $_POST['desc'] ) ? sanitize_text_field( wp_unslash( $_POST['desc'] ) ) : '',
+		'desc'      => ( isset( $_POST['desc'] ) && is_string( $_POST['desc'] ) ) ? sanitize_text_field( wp_unslash( $_POST['desc'] ) ) : '',
 		'content'   => $content,
 		'on'        => $on ? 1 : 0,
-		'no_admin'  => ( isset( $_POST['no_admin'] ) && '1' === (string) $_POST['no_admin'] ) ? 1 : 0,
+		'no_admin'  => ( isset( $_POST['no_admin'] ) && is_scalar( $_POST['no_admin'] ) && '1' === (string) $_POST['no_admin'] ) ? 1 : 0,
 		'device'    => $in_list( 'device', array( 'desktop', 'mobile' ) ),
 		'login'     => $in_list( 'login', array( 'in', 'out' ) ),
 		'role'      => $in_list( 'role', array( 'subscriber', 'contributor', 'author', 'editor', 'administrator' ) ),
 		'date_from' => $valid_date( 'date_from' ),
 		'date_to'   => $valid_date( 'date_to' ),
-		'tags'      => horsetools_snip_parse_tags( isset( $_POST['tags'] ) ? wp_unslash( $_POST['tags'] ) : '' ),
+		'tags'      => horsetools_snip_parse_tags( ( isset( $_POST['tags'] ) && is_string( $_POST['tags'] ) ) ? wp_unslash( $_POST['tags'] ) : '' ),
 	);
 
 	// PHP snippets: validate, sign and record. Nothing is stored if the code
@@ -503,7 +512,7 @@ function horsetools_snip_save_ajax() {
 add_action( 'wp_ajax_horsetools_snip_delete', 'horsetools_snip_delete_ajax' );
 function horsetools_snip_delete_ajax() {
 	horsetools_snip_guard();
-	$slug  = isset( $_POST['slug'] ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
+	$slug  = ( isset( $_POST['slug'] ) && is_string( $_POST['slug'] ) ) ? sanitize_key( wp_unslash( $_POST['slug'] ) ) : '';
 	horsetools_snip_remove( $slug );
 	wp_send_json_success( array( 'list' => horsetools_snip_list_payload( horsetools_snip_req_args() ) ) );
 }
@@ -523,7 +532,7 @@ function horsetools_snip_import_sc_ajax() {
 	// imported by naming that post type. Defaults to Shortcoder. This never
 	// touches the other plugin — it only reads its rows out of the database, so
 	// it works whether or not that plugin is still active.
-	$post_type = isset( $_POST['post_type'] ) ? sanitize_key( wp_unslash( $_POST['post_type'] ) ) : 'shortcoder'; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
+	$post_type = ( isset( $_POST['post_type'] ) && is_string( $_POST['post_type'] ) ) ? sanitize_key( wp_unslash( $_POST['post_type'] ) ) : 'shortcoder'; // phpcs:ignore WordPress.Security.NonceVerification -- nonce checked in horsetools_snip_guard()
 	if ( '' === $post_type ) {
 		$post_type = 'shortcoder';
 	}
@@ -576,7 +585,11 @@ function horsetools_snip_import_sc_ajax() {
 add_action( 'wp_ajax_horsetools_snip_usage', 'horsetools_snip_usage_ajax' );
 function horsetools_snip_usage_ajax() {
 	horsetools_snip_guard();
-	$tag = isset( $_POST['tag'] ) ? preg_replace( '/[^a-z0-9_\-]/i', '', wp_unslash( $_POST['tag'] ) ) : '';
+	$raw_tag = isset( $_POST['tag'] ) ? wp_unslash( $_POST['tag'] ) : '';
+	if ( ! is_string( $raw_tag ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Enter a shortcode name to search for.', 'horse-tools' ) ) );
+	}
+	$tag = preg_replace( '/[^a-z0-9_\-]/i', '', $raw_tag );
 	if ( '' === $tag ) {
 		wp_send_json_error( array( 'msg' => __( 'Enter a shortcode name to search for.', 'horse-tools' ) ) );
 	}
@@ -614,7 +627,7 @@ function horsetools_snip_usage_ajax() {
 add_action( 'wp_ajax_horsetools_snip_replace', 'horsetools_snip_replace_ajax' );
 function horsetools_snip_replace_ajax() {
 	horsetools_snip_guard();
-	$apply = isset( $_POST['apply'] ) && '1' === (string) $_POST['apply'];
+	$apply = isset( $_POST['apply'] ) && is_scalar( $_POST['apply'] ) && '1' === (string) $_POST['apply'];
 	global $wpdb;
 	$rows = $wpdb->get_results(
 		"SELECT ID, post_content FROM {$wpdb->posts}
@@ -670,7 +683,7 @@ add_action( 'wp_ajax_horsetools_snip_import_json', 'horsetools_snip_import_json_
 function horsetools_snip_import_json_ajax() {
 	horsetools_snip_guard();
 	$raw  = isset( $_POST['data'] ) ? wp_unslash( $_POST['data'] ) : '';
-	$data = json_decode( $raw, true );
+	$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
 	if ( ! is_array( $data ) ) {
 		wp_send_json_error( array( 'msg' => __( 'That is not a valid snippet export file.', 'horse-tools' ) ) );
 	}
@@ -681,7 +694,7 @@ function horsetools_snip_import_json_ajax() {
 		if ( ! is_array( $entry ) ) {
 			continue;
 		}
-		$slug = sanitize_key( isset( $entry['slug'] ) ? $entry['slug'] : '' );
+		$slug = ( isset( $entry['slug'] ) && is_string( $entry['slug'] ) ) ? sanitize_key( $entry['slug'] ) : '';
 		if ( '' === $slug || in_array( $slug, $reserved, true ) ) {
 			continue;
 		}
@@ -689,21 +702,23 @@ function horsetools_snip_import_json_ajax() {
 			$skipped++;
 			continue; // never clobber an existing snippet
 		}
-		$tags = isset( $entry['tags'] ) ? $entry['tags'] : '';
-		$snip = array(
-			'title'     => sanitize_text_field( isset( $entry['title'] ) ? $entry['title'] : $slug ),
-			'desc'      => sanitize_text_field( isset( $entry['desc'] ) ? $entry['desc'] : '' ),
-			'content'   => current_user_can( 'unfiltered_html' )
-				? (string) ( isset( $entry['content'] ) ? $entry['content'] : '' )
-				: wp_kses_post( (string) ( isset( $entry['content'] ) ? $entry['content'] : '' ) ),
+		$tags        = isset( $entry['tags'] ) ? $entry['tags'] : '';
+		$tags_string = is_array( $tags )
+			? implode( ',', array_filter( array_map( function ( $t ) { return is_scalar( $t ) ? (string) $t : ''; }, $tags ), 'strlen' ) )
+			: ( is_scalar( $tags ) ? (string) $tags : '' );
+		$raw_content = ( isset( $entry['content'] ) && is_scalar( $entry['content'] ) ) ? (string) $entry['content'] : '';
+		$snip        = array(
+			'title'     => ( isset( $entry['title'] ) && is_scalar( $entry['title'] ) ) ? sanitize_text_field( (string) $entry['title'] ) : $slug,
+			'desc'      => ( isset( $entry['desc'] ) && is_scalar( $entry['desc'] ) ) ? sanitize_text_field( (string) $entry['desc'] ) : '',
+			'content'   => current_user_can( 'unfiltered_html' ) ? $raw_content : wp_kses_post( $raw_content ),
 			'on'        => ! empty( $entry['on'] ) ? 1 : 0,
 			'no_admin'  => ! empty( $entry['no_admin'] ) ? 1 : 0,
 			'device'    => in_array( isset( $entry['device'] ) ? $entry['device'] : '', array( 'desktop', 'mobile' ), true ) ? $entry['device'] : '',
 			'login'     => in_array( isset( $entry['login'] ) ? $entry['login'] : '', array( 'in', 'out' ), true ) ? $entry['login'] : '',
 			'role'      => in_array( isset( $entry['role'] ) ? $entry['role'] : '', array( 'subscriber', 'contributor', 'author', 'editor', 'administrator' ), true ) ? $entry['role'] : '',
-			'date_from' => isset( $entry['date_from'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $entry['date_from'] ) ? $entry['date_from'] : '',
-			'date_to'   => isset( $entry['date_to'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $entry['date_to'] ) ? $entry['date_to'] : '',
-			'tags'      => horsetools_snip_parse_tags( is_array( $tags ) ? implode( ',', $tags ) : (string) $tags ),
+			'date_from' => ( isset( $entry['date_from'] ) && is_string( $entry['date_from'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $entry['date_from'] ) ) ? $entry['date_from'] : '',
+			'date_to'   => ( isset( $entry['date_to'] ) && is_string( $entry['date_to'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $entry['date_to'] ) ) ? $entry['date_to'] : '',
+			'tags'      => horsetools_snip_parse_tags( $tags_string ),
 		);
 		horsetools_snip_write( $slug, $snip );
 		$added++;
@@ -824,6 +839,9 @@ function horsetools_sc_disable_save_ajax() {
 	$allowed = horsetools_sc_manageable_flat();
 	$clean   = array();
 	foreach ( $raw as $tag ) {
+		if ( ! is_scalar( $tag ) ) {
+			continue;
+		}
 		$tag = sanitize_key( $tag );
 		// Only ever store a tag that belongs to Horse Tools.
 		if ( in_array( $tag, $allowed, true ) ) {

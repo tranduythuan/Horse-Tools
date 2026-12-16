@@ -48,7 +48,7 @@ function horsetools_hb_enabled() {
  */
 function horsetools_hb_interval() {
 	global $horsetools_options;
-	$days = isset( $horsetools_options['watch-hb-days'] ) ? (int) $horsetools_options['watch-hb-days'] : 7;
+	$days = ( isset( $horsetools_options['watch-hb-days'] ) && is_scalar( $horsetools_options['watch-hb-days'] ) ) ? (int) $horsetools_options['watch-hb-days'] : 7;
 	if ( ! in_array( $days, array( 1, 7, 14, 30 ), true ) ) {
 		$days = 7;
 	}
@@ -68,8 +68,8 @@ function horsetools_hb_state() {
 		'sent'  => $sent,
 		'due'   => $sent ? $sent + horsetools_hb_interval() : 0,
 		'ok'    => ! empty( $s['ok'] ),
-		'error' => isset( $s['error'] ) ? (string) $s['error'] : '',
-		'channel'   => isset( $s['channel'] ) ? (string) $s['channel'] : '',
+		'error'     => ( isset( $s['error'] ) && is_scalar( $s['error'] ) ) ? (string) $s['error'] : '',
+		'channel'   => ( isset( $s['channel'] ) && is_scalar( $s['channel'] ) ) ? (string) $s['channel'] : '',
 		'fell_back' => ! empty( $s['fell_back'] ),
 		'ever'  => $sent > 0,
 	);
@@ -137,20 +137,22 @@ function horsetools_hb_compose( $seq ) {
 		);
 	}
 	if ( function_exists( 'horsetools_link_status' ) ) {
-		$l = horsetools_link_status();
-		$say(
-			__( 'Where your content links to', 'horse-tools' ),
-			'clean' === $l['state'],
-			'clean' === $l['state']
-				/* translators: %d: number of approved domains. */
-				? sprintf( __( '%d domains, all approved', 'horse-tools' ), $l['total'] )
-				: ( 'scanning' === $l['state']
-					? __( 'still reading', 'horse-tools' )
-					: ( 'unset' === $l['state']
-						? __( 'not reviewed yet', 'horse-tools' )
-						/* translators: %s: the domains that are not approved. */
-						: sprintf( __( 'NOT APPROVED: %s', 'horse-tools' ), implode( ', ', array_slice( array_keys( $l['new'] ), 0, 5 ) ) ) ) )
-		);
+		$l        = horsetools_link_status();
+		$links_ok = ( 'clean' === $l['state'] && empty( $l['truncated'] ) );
+		if ( 'scanning' === $l['state'] ) {
+			$detail = __( 'still reading', 'horse-tools' );
+		} elseif ( ! empty( $l['truncated'] ) ) {
+			$detail = __( 'incomplete — too many domains for the list', 'horse-tools' );
+		} elseif ( 'clean' === $l['state'] ) {
+			/* translators: %d: number of approved domains. */
+			$detail = sprintf( __( '%d domains, all approved', 'horse-tools' ), $l['total'] );
+		} elseif ( 'unset' === $l['state'] ) {
+			$detail = __( 'not reviewed yet', 'horse-tools' );
+		} else {
+			/* translators: %s: the domains that are not approved. */
+			$detail = sprintf( __( 'NOT APPROVED: %s', 'horse-tools' ), implode( ', ', array_slice( array_keys( $l['new'] ), 0, 5 ) ) );
+		}
+		$say( __( 'Where your content links to', 'horse-tools' ), $links_ok, $detail );
 	}
 	if ( function_exists( 'horsetools_exposure_status' ) ) {
 		$e = horsetools_exposure_status();
@@ -192,11 +194,14 @@ function horsetools_hb_compose( $seq ) {
 		}
 	}
 
+	$next_ts = time() + horsetools_hb_interval();
 	$lines[] = '';
 	$lines[] = sprintf(
 		/* translators: %s: date the next message is due. */
 		__( 'Next beat due: %s', 'horse-tools' ),
-		date_i18n( get_option( 'date_format' ), time() + horsetools_hb_interval() )
+		function_exists( 'wp_date' )
+			? wp_date( get_option( 'date_format' ), $next_ts )
+			: date_i18n( get_option( 'date_format' ), $next_ts )
 	);
 	$lines[] = __( 'If it does not arrive, something stopped it — check the site.', 'horse-tools' );
 
@@ -312,11 +317,28 @@ add_action( 'horsetools_heartbeat_cron', 'horsetools_hb_cron' );
  * misses costs at most a day of lateness instead of skipping a whole beat.
  */
 function horsetools_hb_schedule() {
+	if ( ! horsetools_hb_enabled() ) {
+		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+			wp_clear_scheduled_hook( 'horsetools_heartbeat_cron' );
+		}
+		return;
+	}
 	if ( ! wp_next_scheduled( 'horsetools_heartbeat_cron' ) ) {
 		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'horsetools_heartbeat_cron' );
 	}
 }
 add_action( 'admin_init', 'horsetools_hb_schedule' );
+
+function horsetools_hb_schedule_sync() {
+	global $horsetools_options;
+	$fresh = get_option( 'horsetools_settings', array() );
+	if ( is_array( $fresh ) ) {
+		$horsetools_options = $fresh;
+	}
+	horsetools_hb_schedule();
+}
+add_action( 'update_option_horsetools_settings', 'horsetools_hb_schedule_sync' );
+add_action( 'add_option_horsetools_settings', 'horsetools_hb_schedule_sync' );
 
 /* -------------------------------------------------------------------------
  * What is NOT protected
@@ -394,9 +416,11 @@ function horsetools_watch_gaps() {
 add_action( 'wp_ajax_horsetools_hb_test', 'horsetools_hb_test_ajax' );
 function horsetools_hb_test_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'horse-tools' ) ), 403 );
 	}
-	check_ajax_referer( 'horsetools_hb', 'nonce' );
+	if ( ! check_ajax_referer( 'horsetools_hb', 'nonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 
 	$result = horsetools_hb_fire( true );
 	if ( is_wp_error( $result ) ) {

@@ -116,12 +116,22 @@ function horsetools_php_unlocked( $user_id = 0 ) {
 
 /** Spend a fresh 2FA code (or a backup code) to open the window. */
 function horsetools_php_unlock_ajax() {
-	check_ajax_referer( 'horsetools_php', 'php_nonce' );
+	if ( is_multisite() ? ! is_super_admin() : ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! check_ajax_referer( 'horsetools_php', 'php_nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 	$user_id = get_current_user_id();
 	if ( '' !== horsetools_php_user_blocked( $user_id ) ) {
-		wp_send_json_error( array( 'msg' => __( 'You are not allowed to use PHP snippets.', 'horse-tools' ) ) );
+		wp_send_json_error( array( 'msg' => __( 'You are not allowed to use PHP snippets.', 'horse-tools' ) ), 403 );
 	}
-	$code = isset( $_POST['code'] ) ? preg_replace( '/\s+/', '', (string) wp_unslash( $_POST['code'] ) ) : '';
+	$fail_key = 'horsetools_php_fail_' . $user_id;
+	$fails    = (int) get_transient( $fail_key );
+	if ( $fails >= 10 ) {
+		wp_send_json_error( array( 'msg' => __( 'Too many failed attempts. Please try again later.', 'horse-tools' ) ), 429 );
+	}
+	$code = ( isset( $_POST['code'] ) && is_string( $_POST['code'] ) ) ? preg_replace( '/\s+/', '', wp_unslash( $_POST['code'] ) ) : '';
 	if ( '' === $code ) {
 		wp_send_json_error( array( 'msg' => __( 'Enter your authentication code.', 'horse-tools' ) ) );
 	}
@@ -130,9 +140,11 @@ function horsetools_php_unlock_ajax() {
 		$ok = horsetools_2fa_use_backup( $user_id, $code );
 	}
 	if ( ! $ok ) {
+		set_transient( $fail_key, $fails + 1, 300 );
 		horsetools_php_log( 'unlock_failed', '' );
 		wp_send_json_error( array( 'msg' => __( 'That code is not right.', 'horse-tools' ) ) );
 	}
+	delete_transient( $fail_key );
 	set_transient( horsetools_php_unlock_key( $user_id ), 1, HORSETOOLS_PHP_UNLOCK_TTL );
 	horsetools_php_log( 'unlock', '' );
 	wp_send_json_success( array( 'minutes' => (int) ( HORSETOOLS_PHP_UNLOCK_TTL / 60 ) ) );
@@ -140,7 +152,12 @@ function horsetools_php_unlock_ajax() {
 add_action( 'wp_ajax_horsetools_php_unlock', 'horsetools_php_unlock_ajax' );
 
 function horsetools_php_lock_ajax() {
-	check_ajax_referer( 'horsetools_php', 'php_nonce' );
+	if ( is_multisite() ? ! is_super_admin() : ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Permission denied.', 'horse-tools' ) ), 403 );
+	}
+	if ( ! check_ajax_referer( 'horsetools_php', 'php_nonce', false ) ) {
+		wp_send_json_error( array( 'msg' => __( 'Invalid security token.', 'horse-tools' ) ), 403 );
+	}
 	delete_transient( horsetools_php_unlock_key( get_current_user_id() ) );
 	wp_send_json_success();
 }
@@ -154,10 +171,10 @@ function horsetools_php_sign( $code ) {
 }
 
 function horsetools_php_signature_ok( $snip ) {
-	if ( empty( $snip['sig'] ) ) {
+	if ( ! is_array( $snip ) || empty( $snip['sig'] ) || ! is_string( $snip['sig'] ) ) {
 		return false;
 	}
-	return hash_equals( horsetools_php_sign( isset( $snip['content'] ) ? $snip['content'] : '' ), (string) $snip['sig'] );
+	return hash_equals( horsetools_php_sign( isset( $snip['content'] ) ? $snip['content'] : '' ), $snip['sig'] );
 }
 
 /* -------------------------------------------------------------------------
@@ -179,9 +196,19 @@ function horsetools_php_lint( $code ) {
 	if ( '' === trim( $code ) ) {
 		return '';
 	}
+	if ( function_exists( 'token_get_all' ) && defined( 'TOKEN_PARSE' ) ) {
+		try {
+			token_get_all( '<?php ' . $code, TOKEN_PARSE );
+			return '';
+		} catch ( \ParseError $e ) {
+			return $e->getMessage();
+		} catch ( \Throwable $e ) {
+			return $e->getMessage();
+		}
+	}
 	try {
-		// phpcs:ignore Squiz.PHP.Eval.Discouraged -- parse-only guard, see above.
-		eval( 'if ( false ) { ' . $code . ' }' );
+		// phpcs:ignore Squiz.PHP.Eval.Discouraged -- parse-only guard when TOKEN_PARSE is unavailable.
+		eval( 'if ( false ) { ' . preg_replace( '/\?>\s*$/', '', $code ) . ' }' );
 	} catch ( \ParseError $e ) {
 		return $e->getMessage();
 	} catch ( \Throwable $e ) {
@@ -304,11 +331,12 @@ function horsetools_php_register_hooks() {
 	// on the site to answer a question about a handful of them. The index holds
 	// slug, hook and scope and nothing else; a body is read only if that hook
 	// actually fires, and only the one body.
+	$allowed_hooks = horsetools_php_hooks_allowed();
 	foreach ( horsetools_snip_index() as $entry ) {
 		$slug = isset( $entry['slug'] ) ? (string) $entry['slug'] : '';
 		$hook = isset( $entry['hook'] ) ? (string) $entry['hook'] : '';
-		if ( '' === $slug || '' === $hook ) {
-			continue; // shortcode-only; horsetools_render_snippet() handles it
+		if ( '' === $slug || '' === $hook || ! array_key_exists( $hook, $allowed_hooks ) ) {
+			continue; // shortcode-only or unknown hook; horsetools_render_snippet() handles shortcodes
 		}
 		$scope = isset( $entry['scope'] ) ? (string) $entry['scope'] : 'front';
 		if ( ! horsetools_php_scope_ok( $scope ) ) {
@@ -321,7 +349,7 @@ function horsetools_php_register_hooks() {
 		if ( 'the_content_before' === $hook || 'the_content_after' === $hook ) {
 			$after = 'the_content_after' === $hook;
 			add_filter( 'the_content', function ( $content ) use ( $run, $after ) {
-				if ( ! is_singular() || ! in_the_loop() || ! is_main_query() ) {
+				if ( ! is_singular() || ! in_the_loop() || ! is_main_query() || is_feed() ) {
 					return $content;
 				}
 				$out = $run();
@@ -351,7 +379,7 @@ function horsetools_php_log( $action, $slug, $detail = '' ) {
 		'ip'     => isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '',
 		'action' => $action,
 		'slug'   => $slug,
-		'detail' => mb_substr( (string) $detail, 0, 200 ),
+		'detail' => function_exists( 'mb_substr' ) ? mb_substr( (string) $detail, 0, 200 ) : substr( (string) $detail, 0, 200 ),
 	) );
 	update_option( 'horsetools_php_log', array_slice( $log, 0, 50 ), false );
 }
@@ -372,7 +400,7 @@ function horsetools_php_alert( $action, $slug ) {
 	);
 
 	global $horsetools_options;
-	$token  = ! empty( $horsetools_options['woo-tele11'] ) ? $horsetools_options['woo-tele11'] : '';
+	$token  = ( isset( $horsetools_options['woo-tele11'] ) && is_scalar( $horsetools_options['woo-tele11'] ) && '' !== (string) $horsetools_options['woo-tele11'] ) ? (string) $horsetools_options['woo-tele11'] : '';
 	$chatid = $user && $user->ID ? (string) get_user_meta( $user->ID, '_horsetools_2fa_tg_chat', true ) : '';
 	if ( '' !== $token && '' !== $chatid ) {
 		wp_remote_post( 'https://api.telegram.org/bot' . rawurlencode( $token ) . '/sendMessage', array(
@@ -394,7 +422,7 @@ function horsetools_php_alert( $action, $slug ) {
  * @return string '' on success, else an error message for the editor.
  */
 function horsetools_php_prepare_save( array &$snip, array $prev, $slug ) {
-	$wants_php = ! empty( $_POST['php'] ) && '1' === (string) $_POST['php']; // phpcs:ignore WordPress.Security.NonceVerification -- checked by the caller
+	$wants_php = isset( $_POST['php'] ) && is_scalar( $_POST['php'] ) && '1' === (string) $_POST['php']; // phpcs:ignore WordPress.Security.NonceVerification -- checked by the caller
 	if ( ! $wants_php ) {
 		// Turning PHP off is always allowed; keep the snippet as plain content.
 		if ( ! empty( $prev['php'] ) ) {
@@ -428,8 +456,8 @@ function horsetools_php_prepare_save( array &$snip, array $prev, $slug ) {
 
 	$hooks  = horsetools_php_hooks_allowed();
 	$scopes = horsetools_php_scopes_allowed();
-	$hook   = isset( $_POST['php_hook'] ) ? sanitize_key( wp_unslash( $_POST['php_hook'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-	$scope  = isset( $_POST['php_scope'] ) ? sanitize_key( wp_unslash( $_POST['php_scope'] ) ) : 'front'; // phpcs:ignore WordPress.Security.NonceVerification
+	$hook   = ( isset( $_POST['php_hook'] ) && is_string( $_POST['php_hook'] ) ) ? sanitize_key( wp_unslash( $_POST['php_hook'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	$scope  = ( isset( $_POST['php_scope'] ) && is_string( $_POST['php_scope'] ) ) ? sanitize_key( wp_unslash( $_POST['php_scope'] ) ) : 'front'; // phpcs:ignore WordPress.Security.NonceVerification
 
 	$snip['php']   = 1;
 	$snip['hook']  = array_key_exists( $hook, $hooks ) ? $hook : '';

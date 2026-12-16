@@ -1,10 +1,54 @@
 jQuery(document).ready(function($) {
     var $ftShow = $('#ht-show');
-    var postTypes = $ftShow.data('types').split(',');
-    var postLabels = $ftShow.data('labels').split(',');
-    var postJson = atob($ftShow.data('json'));
-    var postFull = $ftShow.data('full');
-    var postNone = $ftShow.data('none');
+    if (!$ftShow.length) {
+        return;
+    }
+    var rawTypes = String($ftShow.data('types') || '');
+    var rawLabels = String($ftShow.data('labels') || '');
+    var postTypes = rawTypes ? rawTypes.split(',') : [];
+    var postLabels = rawLabels ? rawLabels.split(',') : [];
+    var rawJson = $ftShow.data('json');
+    var postJson = '';
+    if (rawJson) {
+        try {
+            postJson = atob(String(rawJson));
+        } catch (e) {
+            postJson = '';
+        }
+    }
+    var postFull = parseInt($ftShow.data('full'), 10) || 10;
+    var postNone = String($ftShow.data('none') || '');
+
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url, allowHashFallback) {
+        var s = String(url == null ? '' : url).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+        if (!s) {
+            return '';
+        }
+        var compact = s.replace(/[\u0000-\u0020\u007f]+/g, '');
+        if (!compact) {
+            return '';
+        }
+        if (/^(?:https?:)?\/\//i.test(compact) || /^[/?#]/.test(compact)) {
+            return s;
+        }
+        if (/^[a-z][a-z0-9+.-]*:/i.test(compact)) {
+            return allowHashFallback ? '#' : '';
+        }
+        return s;
+    }
+
+    function escapeRegex(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
 
     var resultData = {};
     var countData = {};
@@ -20,8 +64,8 @@ jQuery(document).ready(function($) {
 
     // Thêm các span vào #ht-staxo dựa trên postTypes và mặc định chọn tất cả
     postTypes.forEach(function(type) {
-        var typeLabel = postLabels[postTypes.indexOf(type)];
-        $('#ht-staxo').append(`<span class="postType-filter active" data-type="${type}">${typeLabel}</span>`);
+        var typeLabel = postLabels[postTypes.indexOf(type)] || type;
+        $('#ht-staxo').append(`<span class="postType-filter active" data-type="${escapeHtml(type)}">${escapeHtml(typeLabel)}</span>`);
     });
 
     var selectedTypes = new Set(postTypes);
@@ -42,13 +86,14 @@ jQuery(document).ready(function($) {
         var hasResults = false;
 
         if (selectedTypes.size === 0) {
-            $('#ht-show').html(`<li>${postNone}</li>`);
+            $('#ht-show').html(`<li>${escapeHtml(postNone)}</li>`);
             return;
         }
 
         selectedTypes.forEach(function(type) {
             if (resultData[type + 'Results']) {
-                combinedResults += `<li class="ht-stit">${postLabels[postTypes.indexOf(type)]}</li>${resultData[type + 'Results']}`;
+                var lbl = postLabels[postTypes.indexOf(type)] || type;
+                combinedResults += `<li class="ht-stit">${escapeHtml(lbl)}</li>${resultData[type + 'Results']}`;
                 hasResults = true;
             }
         });
@@ -56,7 +101,7 @@ jQuery(document).ready(function($) {
         if (hasResults) {
             $('#ht-show').html(combinedResults);
         } else {
-            $('#ht-show').html(`<li>${postNone}</li>`);
+            $('#ht-show').html(`<li>${escapeHtml(postNone)}</li>`);
         }
     }
 
@@ -72,13 +117,24 @@ jQuery(document).ready(function($) {
             popupOpened = true;
 
             // Khi mở popup, fetch và lưu dữ liệu vào cachedData
-            if (cachedData === null) {
+            if (cachedData === null && postJson) {
                 fetch(postJson)
-                    .then(response => response.json())
-                    .then(data => {
-                        cachedData = data; // Lưu trữ dữ liệu JSON vào biến cachedData
+                    .then(function(response) {
+                        if (!response.ok) {
+                            throw new Error('HTTP ' + response.status);
+                        }
+                        return response.json();
                     })
-                    .catch(error => console.error('Error fetching data:', error));
+                    .then(function(data) {
+                        cachedData = Array.isArray(data) ? data : [];
+                        var currentText = $('#ht-sinput').val() || '';
+                        if (currentText.length >= 1) {
+                            displayResults(cachedData, currentText);
+                        }
+                    })
+                    .catch(function() {
+                        cachedData = [];
+                    });
             }
 
             setTimeout(function() { $('#ht-sinput').focus(); }, 500);
@@ -91,13 +147,24 @@ jQuery(document).ready(function($) {
             $('.jquery-modal.blocker').addClass('horse-blocker');
             popupOpened = true;
 
-            if (cachedData === null) {
+            if (cachedData === null && postJson) {
                 fetch(postJson)
-                    .then(response => response.json())
-                    .then(data => {
-                        cachedData = data;
+                    .then(function(response) {
+                        if (!response.ok) {
+                            throw new Error('HTTP ' + response.status);
+                        }
+                        return response.json();
                     })
-                    .catch(error => console.error('Error fetching data:', error));
+                    .then(function(data) {
+                        cachedData = Array.isArray(data) ? data : [];
+                        var currentText = $('input[name="s"]').first().val() || '';
+                        if (currentText.length >= 1) {
+                            displayResults(cachedData, currentText);
+                        }
+                    })
+                    .catch(function() {
+                        cachedData = [];
+                    });
             }
 
             setTimeout(function() { $('#ht-sinput').focus(); }, 500);
@@ -153,13 +220,17 @@ jQuery(document).ready(function($) {
             countData[type + 'Count'] = 0;
         });
 
-        if (data && data.length > 0) {
+        if (Array.isArray(data) && data.length > 0) {
             $('#ht-show').addClass('ht-showbg');
 
-            var searchWords = searchText.split(/\s+/).map(word => removeDiacritics(word.toLowerCase()));
+            var searchWords = String(searchText || '').trim().split(/\s+/).filter(Boolean).map(word => removeDiacritics(word.toLowerCase()));
+            if (!searchWords.length) {
+                $('#ht-show').empty().removeClass('ht-showbg');
+                return;
+            }
 
             data.forEach(function(item) {
-                var title = item.title || '';
+                var title = String(item && item.title ? item.title : '');
                 var normalizedTitle = removeDiacritics(title).toLowerCase();
 
                 var matchFound = searchWords.every(word => normalizedTitle.includes(word));
@@ -168,12 +239,12 @@ jQuery(document).ready(function($) {
                     var type = item.type;
                     if (postTypes.includes(type) && countData[type + 'Count'] < postLimit) {
                         var textHighlight = highlightSearchText(title, searchWords);
-                        var url = item.url;
-                        var thum = item.thum;
-                        var pri = item.price || '';
-                        var taxo = item.taxonomy || '';
+                        var url = escapeHtml(safeUrl(item.url, true) || '#');
+                        var thum = safeUrl(item.thum, false);
+                        var pri = escapeHtml(item.price || '');
+                        var taxo = escapeHtml(item.taxonomy || '');
                         var itemHTML = thum ? 
-                            `<li class="ht-ssp"><a href="${url}"><img src="${thum}"></a><a href="${url}"><span class="ht-ssap-tit">${textHighlight}</span><span class="ht-ssap-cm">${taxo}</span><span class="ht-ssap-pri">${pri}</span></a></li>` : 
+                            `<li class="ht-ssp"><a href="${url}"><img src="${escapeHtml(thum)}" alt=""></a><a href="${url}"><span class="ht-ssap-tit">${textHighlight}</span><span class="ht-ssap-cm">${taxo}</span><span class="ht-ssap-pri">${pri}</span></a></li>` : 
                             `<li class="ht-sspno"><a href="${url}"><span class="ht-ssap-tit">${textHighlight}</span><span class="ht-ssap-cm">${taxo}</span><span class="ht-ssap-pri">${pri}</span></a></li>`;
 
                         resultData[type + 'Results'] += itemHTML;
@@ -186,13 +257,36 @@ jQuery(document).ready(function($) {
             filterResultsBySelectedTypes();
         }
         if (!hasResults) {
-            $('#ht-show').html(`<li>${postNone}</li>`);
+            $('#ht-show').html(`<li>${escapeHtml(postNone)}</li>`);
         }
     }
 
     function highlightSearchText(text, searchWords) {
-        var regex = new RegExp(searchWords.join('|'), 'gi');
-        return text.replace(regex, match => `<span class="ht-sselec">${match}</span>`);
+        var rawText = String(text == null ? '' : text);
+        var words = (searchWords || []).map(function(w) {
+            return escapeRegex(String(w || '').trim());
+        }).filter(Boolean);
+        if (!words.length) {
+            return escapeHtml(rawText);
+        }
+        var regex = new RegExp(words.join('|'), 'gi');
+        var out = '';
+        var lastIdx = 0;
+        var match;
+        while ((match = regex.exec(rawText)) !== null) {
+            if (match.index > lastIdx) {
+                out += escapeHtml(rawText.slice(lastIdx, match.index));
+            }
+            out += '<span class="ht-sselec">' + escapeHtml(match[0]) + '</span>';
+            lastIdx = regex.lastIndex;
+            if (match[0].length === 0) {
+                regex.lastIndex++;
+            }
+        }
+        if (lastIdx < rawText.length) {
+            out += escapeHtml(rawText.slice(lastIdx));
+        }
+        return out;
     }
 
     $('#ht-sclose').on('click', function() {

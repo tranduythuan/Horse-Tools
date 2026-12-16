@@ -31,6 +31,21 @@ $mode = isset( $argv[1] ) ? $argv[1] : '';
 $root = sys_get_temp_dir() . '/ht-debuglog-' . bin2hex( random_bytes( 4 ) ) . '/';
 mkdir( $root );
 mkdir( $root . 'wp-content' );
+register_shutdown_function(
+	function () use ( $root ) {
+		if ( ! is_dir( $root ) ) {
+			return;
+		}
+		$it = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $it as $item ) {
+			$item->isDir() ? @rmdir( $item->getPathname() ) : @unlink( $item->getPathname() );
+		}
+		@rmdir( $root );
+	}
+);
 
 define( 'ABSPATH', $root );
 define( 'WP_CONTENT_DIR', $root . 'wp-content' );

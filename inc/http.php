@@ -117,8 +117,9 @@ function horsetools_ip_is_blocked( $ip ) {
 		return false;
 	}
 
-	// IPv6: reject loopback, unspecified, unique-local, link-local, and any
-	// IPv4-mapped address whose embedded IPv4 we would have refused.
+	// IPv6: reject loopback, unspecified, unique-local, link-local, site-local,
+	// discard-only, documentation, benchmarking, Teredo, 6to4, NAT64,
+	// IPv4-compatible, IPv4-mapped, and SIIT IPv4-translated addresses.
 	$packed = @inet_pton( $ip );
 	if ( false === $packed || strlen( $packed ) !== 16 ) {
 		return true;
@@ -136,11 +137,44 @@ function horsetools_ip_is_blocked( $ip ) {
 	if ( 0xFE === $first && ( ord( $packed[1] ) & 0xC0 ) === 0x80 ) {
 		return true; // fe80::/10 link local
 	}
+	if ( 0xFE === $first && ( ord( $packed[1] ) & 0xC0 ) === 0xC0 ) {
+		return true; // fec0::/10 deprecated site-local
+	}
 	if ( 0xFF === $first ) {
 		return true; // ff00::/8 multicast
 	}
+	if ( substr( $packed, 0, 8 ) === "\x01\x00" . str_repeat( "\0", 6 ) ) {
+		return true; // 100::/64 discard-only
+	}
+	if ( substr( $packed, 0, 4 ) === "\x20\x01\x0d\xb8" ) {
+		return true; // 2001:db8::/32 documentation
+	}
+	if ( substr( $packed, 0, 6 ) === "\x20\x01\x00\x02\x00\x00" ) {
+		return true; // 2001:2::/48 benchmarking
+	}
+	if ( substr( $packed, 0, 4 ) === "\x20\x01\x00\x00" ) {
+		return true; // 2001::/32 Teredo
+	}
+	if ( 0x20 === $first && 0x02 === ord( $packed[1] ) ) {
+		return true; // 2002::/16 6to4 transition
+	}
+	if ( 0x3F === $first && 0xFF === ord( $packed[1] ) && ( ord( $packed[2] ) & 0xF0 ) === 0x00 ) {
+		return true; // 3fff::/20 documentation (RFC 9637)
+	}
+	if ( substr( $packed, 0, 6 ) === "\x00\x64\xff\x9b\x00\x01" ) {
+		return true; // 64:ff9b:1::/48 local-use NAT64
+	}
+	if ( substr( $packed, 0, 12 ) === "\x00\x64\xff\x9b" . str_repeat( "\0", 8 ) ) {
+		return horsetools_ip_is_blocked( inet_ntop( substr( $packed, 12, 4 ) ) ); // 64:ff9b::/96 NAT64
+	}
+	if ( substr( $packed, 0, 12 ) === str_repeat( "\0", 12 ) ) {
+		return horsetools_ip_is_blocked( inet_ntop( substr( $packed, 12, 4 ) ) ); // ::/96 IPv4-compatible
+	}
 	if ( substr( $packed, 0, 12 ) === str_repeat( "\0", 10 ) . "\xFF\xFF" ) {
-		return horsetools_ip_is_blocked( inet_ntop( substr( $packed, 12, 4 ) ) );
+		return horsetools_ip_is_blocked( inet_ntop( substr( $packed, 12, 4 ) ) ); // ::ffff:0:0/96 IPv4-mapped
+	}
+	if ( substr( $packed, 0, 12 ) === str_repeat( "\0", 8 ) . "\xFF\xFF\0\0" ) {
+		return horsetools_ip_is_blocked( inet_ntop( substr( $packed, 12, 4 ) ) ); // ::ffff:0:0:0/96 SIIT IPv4-translated
 	}
 
 	return false;
@@ -237,5 +271,8 @@ function horsetools_safe_fetch( $url, array $args = array() ) {
 		'user-agent'  => 'HorseTools/' . HORSETOOLS_VERSION . '; ' . home_url( '/' ),
 	);
 
-	return wp_safe_remote_get( $url, array_merge( $defaults, $args ) );
+	$merged                = array_merge( $defaults, $args );
+	$merged['redirection'] = 0;
+
+	return wp_safe_remote_get( $url, $merged );
 }

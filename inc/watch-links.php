@@ -86,8 +86,25 @@ function horsetools_link_extract( $html, array $self = array() ) {
 	};
 
 	$attr = function ( $attrs, $name ) {
-		if ( preg_match( '~\b' . $name . '\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $attrs, $m ) ) {
-			return html_entity_decode( '' !== $m[1] ? $m[1] : ( isset( $m[2] ) && '' !== $m[2] ? $m[2] : ( isset( $m[3] ) ? $m[3] : '' ) ), ENT_QUOTES );
+		$name = strtolower( (string) $name );
+		$re   = '~\G(?:\s+|/)*(?:([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?|"[^"]*"|\'[^\']*\'|[^\s"\'<>]+)~';
+		if ( ! preg_match_all( $re, (string) $attrs, $matches, PREG_SET_ORDER ) ) {
+			return '';
+		}
+		foreach ( $matches as $m ) {
+			if ( empty( $m[1] ) || strtolower( $m[1] ) !== $name ) {
+				continue;
+			}
+			if ( isset( $m[2] ) && '' !== $m[2] ) {
+				return html_entity_decode( $m[2], ENT_QUOTES );
+			}
+			if ( isset( $m[3] ) && '' !== $m[3] ) {
+				return html_entity_decode( $m[3], ENT_QUOTES );
+			}
+			if ( isset( $m[4] ) && '' !== $m[4] ) {
+				return html_entity_decode( $m[4], ENT_QUOTES );
+			}
+			return '';
 		}
 		return '';
 	};
@@ -98,7 +115,7 @@ function horsetools_link_extract( $html, array $self = array() ) {
 	// behind. So the text is a lookup that may come up empty, and counting the
 	// links below never depends on it.
 	$texts = array();
-	if ( preg_match_all( '~<a\b([^>]*)>(.*?)</a>~is', $html, $m, PREG_SET_ORDER ) ) {
+	if ( preg_match_all( '~<a\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>(.*?)</a>~is', $html, $m, PREG_SET_ORDER ) ) {
 		foreach ( $m as $hit ) {
 			$host = horsetools_link_host( $attr( $hit[1], 'href' ) );
 			if ( '' === $host || isset( $texts[ $host ] ) ) {
@@ -112,7 +129,7 @@ function horsetools_link_extract( $html, array $self = array() ) {
 	}
 
 	// Every opening anchor tag, closed or not.
-	if ( preg_match_all( '~<a\b([^>]*)>~i', $html, $m ) ) {
+	if ( preg_match_all( '~<a\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>~i', $html, $m ) ) {
 		foreach ( $m[1] as $attrs ) {
 			$href = $attr( $attrs, 'href' );
 			if ( '' === $href ) {
@@ -129,7 +146,7 @@ function horsetools_link_extract( $html, array $self = array() ) {
 	// is a different and worse finding than a link, and it only gets there if
 	// whoever wrote it had unfiltered_html — which is to say, was an
 	// administrator.
-	if ( preg_match_all( '~<(?:script|iframe|embed|source|object)\b([^>]*)>~i', $html, $m ) ) {
+	if ( preg_match_all( '~<(?:script|iframe|embed|source|object)\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>~i', $html, $m ) ) {
 		foreach ( $m[1] as $attrs ) {
 			foreach ( array( 'src', 'data' ) as $name ) {
 				$url = $attr( $attrs, $name );
@@ -139,7 +156,7 @@ function horsetools_link_extract( $html, array $self = array() ) {
 			}
 		}
 	}
-	if ( preg_match_all( '~<link\b([^>]*)>~i', $html, $m ) ) {
+	if ( preg_match_all( '~<link\b((?>[^>"\']+|\'[^\']*\'|"[^"]*")*)>~i', $html, $m ) ) {
 		foreach ( $m[1] as $attrs ) {
 			$url = $attr( $attrs, 'href' );
 			if ( '' !== $url ) {
@@ -181,6 +198,7 @@ function horsetools_link_collect( array $rows ) {
 	$found = get_option( HORSETOOLS_LINK_HOSTS, array() );
 	$found = is_array( $found ) ? $found : array();
 	$self  = horsetools_link_self_hosts();
+	$dirty = false;
 
 	foreach ( $rows as $row ) {
 		foreach ( horsetools_link_extract( (string) $row->post_content, $self ) as $host => $hit ) {
@@ -215,9 +233,12 @@ function horsetools_link_collect( array $rows ) {
 			if ( count( $found[ $host ]['posts'] ) < 8 && ! in_array( (int) $row->ID, $found[ $host ]['posts'], true ) ) {
 				$found[ $host ]['posts'][] = (int) $row->ID;
 			}
+			$dirty = true;
 		}
 	}
-	update_option( HORSETOOLS_LINK_HOSTS, $found, false );
+	if ( $dirty ) {
+		update_option( HORSETOOLS_LINK_HOSTS, $found, false );
+	}
 }
 
 function horsetools_link_collect_reset() {
@@ -376,8 +397,12 @@ function horsetools_link_screen() {
 	}
 
 	$done = '';
-	if ( isset( $_POST['ht_links_nonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_POST['ht_links_nonce'] ) ), 'horsetools_links' ) ) {
-		if ( isset( $_POST['guard'] ) ) {
+	$err  = '';
+	if ( isset( $_POST['ht_links_nonce'] ) ) {
+		if ( ! is_string( $_POST['ht_links_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['ht_links_nonce'] ) ), 'horsetools_links' ) ) {
+			$err = __( 'Security check failed. Please try again.', 'horse-tools' );
+		} else {
+		if ( isset( $_POST['guard'] ) && is_string( $_POST['guard'] ) ) {
 			horsetools_link_guard_set( sanitize_key( wp_unslash( $_POST['guard'] ) ) );
 		}
 
@@ -389,7 +414,7 @@ function horsetools_link_screen() {
 		// tick everything, press save, and several hundred domains would quietly
 		// stay unapproved with nothing on screen to explain it. Anything that
 		// scales with the number of rows is wrong here.
-		$action = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+		$action = ( isset( $_POST['do'] ) && is_string( $_POST['do'] ) ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		$picked = isset( $_POST['pick'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['pick'] ) ) : array();
 
 		if ( 'approve_all' === $action ) {
@@ -435,6 +460,7 @@ function horsetools_link_screen() {
 			// as saying which domains are approved.
 			$done = __( 'Saved.', 'horse-tools' );
 		}
+		}
 	}
 
 	$status   = horsetools_link_status();
@@ -449,11 +475,22 @@ function horsetools_link_screen() {
 	$waiting = horsetools_link_sort( array_diff_key( $found, $approved ) );
 	$settled = array_intersect_key( $found, $approved );
 	ksort( $settled );
+	$nonce_seq = 0;
+	$nonce_out = function () use ( &$nonce_seq ) {
+		$nonce_seq++;
+		$html = (string) wp_nonce_field( 'horsetools_links', 'ht_links_nonce', true, false );
+		if ( '' !== $html ) {
+			echo str_replace( 'id="ht_links_nonce"', 'id="ht_links_nonce_' . (int) $nonce_seq . '"', $html ); // phpcs:ignore WordPress.Security.EscapeOutput -- built by wp_nonce_field()
+		}
+	};
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'Where your content links to', 'horse-tools' ); ?></h1>
 		<hr class="wp-header-end">
 
+		<?php if ( '' !== $err ) : ?>
+			<div class="notice notice-error"><p><?php echo esc_html( $err ); ?></p></div>
+		<?php endif; ?>
 		<?php if ( '' !== $done ) : ?>
 			<div class="notice notice-success"><p><?php echo esc_html( $done ); ?></p></div>
 		<?php endif; ?>
@@ -470,13 +507,10 @@ function horsetools_link_screen() {
 				);
 				?>
 			</p>
-			<?php return; ?>
-		<?php endif; ?>
-
+		<?php else : ?>
 		<?php if ( ! $found ) : ?>
 			<p><?php esc_html_e( 'Your posts and pages do not link anywhere outside this site.', 'horse-tools' ); ?></p>
-			<?php return; ?>
-		<?php endif; ?>
+		<?php else : ?>
 
 		<?php if ( horsetools_link_truncated() ) : ?>
 			<div class="notice notice-error" style="max-width:46em">
@@ -514,7 +548,7 @@ function horsetools_link_screen() {
 			// 686 rows that is five thousand get_the_title() calls on one screen.
 			$per   = 50;
 			$pages = (int) ceil( count( $waiting ) / $per );
-			$page  = isset( $_GET['ht_page'] ) ? max( 1, min( $pages, (int) $_GET['ht_page'] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification
+			$page  = ( isset( $_GET['ht_page'] ) && is_scalar( $_GET['ht_page'] ) ) ? max( 1, min( $pages, (int) $_GET['ht_page'] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification
 			$slice = array_slice( $waiting, ( $page - 1 ) * $per, $per, true );
 
 			// Prime every post this page will name in one query instead of one each.
@@ -539,8 +573,8 @@ function horsetools_link_screen() {
 				</p>
 			<?php endif; ?>
 
-			<form method="post">
-				<?php wp_nonce_field( 'horsetools_links', 'ht_links_nonce' ); ?>
+			<form method="post" id="ht-links-waiting">
+				<?php $nonce_out(); ?>
 				<p>
 					<button type="button" class="button" id="ht-links-all"><?php esc_html_e( 'Tick all on this page', 'horse-tools' ); ?></button>
 					<button type="button" class="button" id="ht-links-none"><?php esc_html_e( 'Untick all', 'horse-tools' ); ?></button>
@@ -654,7 +688,7 @@ function horsetools_link_screen() {
 		<?php if ( $settled ) : ?>
 			<h2><?php esc_html_e( 'Already approved', 'horse-tools' ); ?></h2>
 			<form method="post">
-				<?php wp_nonce_field( 'horsetools_links', 'ht_links_nonce' ); ?>
+				<?php $nonce_out(); ?>
 				<p>
 					<label for="ht-links-find"><?php esc_html_e( 'Find a domain', 'horse-tools' ); ?></label>
 					<input type="search" id="ht-links-find" class="regular-text" placeholder="<?php esc_attr_e( 'type part of a domain…', 'horse-tools' ); ?>">
@@ -705,7 +739,7 @@ function horsetools_link_screen() {
 				<?php esc_html_e( 'A domain can go bad without anything on your site changing: it expires, somebody else buys it, and a link you approved years ago now points at whatever they sell. These were approved over a year ago and are each linked from only one or two posts — the kind that can change hands without anybody here noticing.', 'horse-tools' ); ?>
 			</p>
 			<form method="post">
-				<?php wp_nonce_field( 'horsetools_links', 'ht_links_nonce' ); ?>
+				<?php $nonce_out(); ?>
 				<table class="wp-list-table widefat striped">
 					<tbody>
 					<?php foreach ( $ht_stale as $host => $when ) : ?>
@@ -728,6 +762,8 @@ function horsetools_link_screen() {
 			</form>
 		<?php endif; ?>
 
+		<?php endif; ?>
+
 		<?php
 		// Guarded: the button belongs to the shared walk in another file. In
 		// production they always load together, but a screen that fatals because
@@ -740,7 +776,7 @@ function horsetools_link_screen() {
 
 		<?php /* ---------- guard ---------- */ ?>
 		<form method="post">
-			<?php wp_nonce_field( 'horsetools_links', 'ht_links_nonce' ); ?>
+			<?php $nonce_out(); ?>
 			<h2 style="margin-top:26px"><?php esc_html_e( 'And what should happen to a domain that is not on the list?', 'horse-tools' ); ?></h2>
 			<p style="max-width:46em">
 				<?php esc_html_e( 'Everything above only tells you. Telling you leaves a gap: the link goes in, the warning appears on a screen, and the link keeps working until you log in and read it. That gap is how three old posts carried casino links for two years.', 'horse-tools' ); ?>
@@ -771,15 +807,14 @@ function horsetools_link_screen() {
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save this choice', 'horse-tools' ); ?></button>
 			</p>
 		</form>
+		<?php endif; ?>
 	</div>
 	<script>
 	document.addEventListener('DOMContentLoaded', function () {
-		var page = document.querySelectorAll('form input[name="pick[]"]');
 		var set = function (v) {
-			var rows = document.querySelectorAll('#ht-links-settled');
-			var boxes = document.querySelectorAll('input[name="pick[]"]'), i;
+			var w = document.getElementById('ht-links-waiting');
+			var boxes = w ? w.querySelectorAll('input[name="pick[]"]') : [], i;
 			for (i = 0; i < boxes.length; i++) {
-				if (rows.length && rows[0].contains(boxes[i])) { continue; }
 				boxes[i].checked = v;
 			}
 		};
@@ -823,7 +858,8 @@ function horsetools_link_notice() {
 		return;
 	}
 	$s = horsetools_link_status();
-	if ( 'clean' === $s['state'] || 'scanning' === $s['state'] ) {
+	if ( 'clean' === $s['state'] || 'scanning' === $s['state']
+		|| ( 'unset' === $s['state'] && 0 === (int) $s['total'] && empty( $s['truncated'] ) ) ) {
 		return;
 	}
 

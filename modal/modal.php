@@ -1,6 +1,20 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 # them Global
+global $horsetools_options,
+	$horsetools_code_options,
+	$horsetools_extend_options,
+	$horsetools_fontset_options,
+	$horsetools_redirects_options,
+	$horsetools_gindex_options,
+	$horsetools_toc_options,
+	$horsetools_ads_options,
+	$horsetools_notify_options,
+	$horsetools_shortcode_options,
+	$horsetools_search_options,
+	$horsetools_debug_options,
+	$horsetools_clean_options,
+	$horsetools_font_options;
 $horsetools_options = get_option('horsetools_settings');
 $horsetools_code_options = get_option('horsetools_code_settings');
 $horsetools_extend_options = get_option('horsetools_extend_settings');
@@ -13,6 +27,8 @@ $horsetools_notify_options = get_option('horsetools_notify_settings');
 $horsetools_shortcode_options = get_option('horsetools_shortcode_settings');
 $horsetools_search_options = get_option('horsetools_search_settings');
 $horsetools_debug_options = get_option('horsetools_debug_settings');
+$horsetools_clean_options = get_option('horsetools_clean_settings');
+$horsetools_font_options = get_option('horsetools_font_settings');
 # main
 /**
  * Load the admin screens.
@@ -57,15 +73,15 @@ function horsetools_load_admin_files() {
         'main/tools.php',
     );
     foreach ($optional_files as $key => $file) {
-        if (isset($horsetools_extend_options[$key])) {
+        if (is_array($horsetools_extend_options) && isset($horsetools_extend_options[$key])) {
             $files_to_include[] = $file;
         }
     }
     $files_to_include[] = 'main/about.php';
-    if (isset($horsetools_options['horsetools2']) && !empty($horsetools_options['horsetools21'])) {
+    if (is_array($horsetools_options) && isset($horsetools_options['horsetools2']) && !empty($horsetools_options['horsetools21']) && is_scalar($horsetools_options['horsetools21'])) {
         $admin_id = get_current_user_id();
         $allowed_id = $horsetools_options['horsetools21'];
-        if (is_admin() && current_user_can('manage_options') && $admin_id == $allowed_id) {
+        if (is_admin() && current_user_can('manage_options') && (int) $admin_id === (int) $allowed_id) {
             horsetools_include_files($files_to_include);
         }
     } else {
@@ -144,7 +160,7 @@ $horsetools_orphan_keys = array(
     'post'   => array( 'post-link1', 'post-link2', 'post-html1', 'post-alt1', 'post-out1', 'faq-schema1' ),
     // Moving or restyling the login page came from the CUSTOM tab, and the
     // reCAPTCHA check from GOOGLE. Both now live on the Security screen.
-    'custom' => array( 'custom-ad1', 'custom-main1' ),
+    'custom' => array( 'custom-ad1', 'custom-main1', 'custom-chan1' ),
     'goo'    => array( 'goo-cap1' ),
 );
 
@@ -169,7 +185,25 @@ if (isset($horsetools_options) && is_array($horsetools_options)) {
     }
 }
 if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
-    // Load FAQ AJAX handlers even when CONTENT / faq-schema1 was just toggled
-    // on in the UI before saving settings.
-    require_once HORSETOOLS_DIR . 'inc/faq-schema.php';
+	// Load admin AJAX handlers whose UI buttons/probes render unconditionally,
+	// even when their parent module toggle has not yet been saved.
+	$horsetools_ajax_action = ( isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+	$horsetools_ajax_map    = array(
+		'horsetools_faq_scan'        => 'inc/faq-schema.php',
+		'horsetools_faq_flush'       => 'inc/faq-schema.php',
+		'horsetools_track_probe'     => 'inc/chat-track.php',
+		'horsetools_services_save'   => 'inc/chat-services.php',
+		'horsetools_speed_scanjs'    => 'inc/speed.php',
+		'horsetools_lla_reset'       => 'inc/scuri.php',
+		'horsetools_privacy_scan'    => 'inc/scuri.php',
+		'horsetools_gfonts_localise' => 'inc/scuri.php',
+		'horsetools_cap_check'       => 'inc/goo.php',
+		'horsetools_send_email_ajax' => 'inc/mail.php',
+	);
+	if ( '' !== $horsetools_ajax_action && isset( $horsetools_ajax_map[ $horsetools_ajax_action ] ) ) {
+		require_once HORSETOOLS_DIR . $horsetools_ajax_map[ $horsetools_ajax_action ];
+	}
+}
+if ( is_admin() && isset( $_GET['horsetools-track-recheck'] ) ) {
+	require_once HORSETOOLS_DIR . 'inc/chat-track.php';
 }

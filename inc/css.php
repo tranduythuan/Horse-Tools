@@ -76,7 +76,7 @@ function horsetools_sanitize_color( $value ) {
  * @return string Numeric string, or '' when nothing was entered.
  */
 function horsetools_sanitize_number( $value, $min = 0, $max = 100000 ) {
-	if ( is_array( $value ) || is_object( $value ) ) {
+	if ( ! is_scalar( $value ) ) {
 		return '';
 	}
 	$value = trim( (string) $value );
@@ -117,7 +117,7 @@ function horsetools_css_color( $value, $fallback = '' ) {
  * @return string
  */
 function horsetools_css_number( $value, $fallback = '0' ) {
-	if ( is_array( $value ) || is_object( $value ) || ! is_numeric( trim( (string) $value ) ) ) {
+	if ( ! is_scalar( $value ) || ! is_numeric( trim( (string) $value ) ) ) {
 		return $fallback;
 	}
 	return horsetools_sanitize_number( $value, -100000, 100000 );

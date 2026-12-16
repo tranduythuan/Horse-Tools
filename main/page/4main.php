@@ -36,7 +36,7 @@ global $horsetools_options; ?>
 		'section' => 'Dark mode',
 	) ); ?>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[main-mode-c1]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-mode-c1'])){echo sanitize_text_field($horsetools_options['main-mode-c1']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[main-mode-c1]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-mode-c1'])){echo esc_attr( sanitize_text_field($horsetools_options['main-mode-c1']) );} ?>"/>
 	<label class="ht-right-text"><?php _e('Icon color', 'horse-tools'); ?></label>
 	</p>
 	<p>
@@ -60,11 +60,11 @@ global $horsetools_options; ?>
 	<label class="ht-right-text"><?php _e('Location', 'horse-tools'); ?></label>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[main-mode12]" min="10" max="300" value="<?php if(!empty($horsetools_options['main-mode12'])){echo sanitize_text_field($horsetools_options['main-mode12']);} else { echo sanitize_text_field('30');} ?>" class="htslide" data-index="5">
+	<input type="range" name="horsetools_settings[main-mode12]" min="10" max="300" value="<?php if(!empty($horsetools_options['main-mode12'])){echo esc_attr( sanitize_text_field($horsetools_options['main-mode12']) );} else { echo esc_attr( sanitize_text_field('30') );} ?>" class="htslide" data-index="5">
 	<span><?php _e('Spacing below', 'horse-tools'); ?> <span id="demo5"></span> PX</span>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[main-mode13]" min="10" max="100" value="<?php if(!empty($horsetools_options['main-mode13'])){echo sanitize_text_field($horsetools_options['main-mode13']);} else { echo sanitize_text_field('30');} ?>" class="htslide" data-index="6">
+	<input type="range" name="horsetools_settings[main-mode13]" min="10" max="100" value="<?php if(!empty($horsetools_options['main-mode13'])){echo esc_attr( sanitize_text_field($horsetools_options['main-mode13']) );} else { echo esc_attr( sanitize_text_field('30') );} ?>" class="htslide" data-index="6">
 	<span><?php _e('Border distance', 'horse-tools'); ?> <span id="demo6"></span> PX</span>
 	</p>
 	<?php horsetools_toggle( 'main-mode-s1', __( 'Use shortcodes', 'horse-tools' ), array(
@@ -81,19 +81,19 @@ global $horsetools_options; ?>
 		'section' => 'Customize scroll bar',
 	) ); ?>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[main-scroll11]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-scroll11'])){echo sanitize_text_field($horsetools_options['main-scroll11']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[main-scroll11]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-scroll11'])){echo esc_attr( sanitize_text_field($horsetools_options['main-scroll11']) );} ?>"/>
 	<label class="ht-right-text"><?php _e('Background color', 'horse-tools'); ?></label>
 	</p>
 	<p style="display:flex;align-items:center;">
-	<input class="ht-input-color" name="horsetools_settings[main-scroll12]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-scroll12'])){echo sanitize_text_field($horsetools_options['main-scroll12']);} ?>"/>
+	<input class="ht-input-color" name="horsetools_settings[main-scroll12]" type="text" data-coloris value="<?php if(!empty($horsetools_options['main-scroll12'])){echo esc_attr( sanitize_text_field($horsetools_options['main-scroll12']) );} ?>"/>
 	<label class="ht-right-text"><?php _e('Bar color', 'horse-tools'); ?></label>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[main-scroll13]" min="1" max="10" value="<?php if(!empty($horsetools_options['main-scroll13'])){echo sanitize_text_field($horsetools_options['main-scroll13']);} else { echo sanitize_text_field('1');} ?>" class="htslide" data-index="13">
+	<input type="range" name="horsetools_settings[main-scroll13]" min="1" max="10" value="<?php if(!empty($horsetools_options['main-scroll13'])){echo esc_attr( sanitize_text_field($horsetools_options['main-scroll13']) );} else { echo esc_attr( sanitize_text_field('1') );} ?>" class="htslide" data-index="13">
 	<span><?php _e('Border radius', 'horse-tools'); ?> <span id="demo13"></span> PX</span>
 	</p>
 	<p class="ht-keo">
-	<input type="range" name="horsetools_settings[main-scroll14]" min="7" max="20" value="<?php if(!empty($horsetools_options['main-scroll14'])){echo sanitize_text_field($horsetools_options['main-scroll14']);} else { echo sanitize_text_field('10');} ?>" class="htslide" data-index="14">
+	<input type="range" name="horsetools_settings[main-scroll14]" min="7" max="20" value="<?php if(!empty($horsetools_options['main-scroll14'])){echo esc_attr( sanitize_text_field($horsetools_options['main-scroll14']) );} else { echo esc_attr( sanitize_text_field('10') );} ?>" class="htslide" data-index="14">
 	<span><?php _e('Bar size', 'horse-tools'); ?> <span id="demo14"></span> PX</span>
 	</p>
 	<p class="ht-note"><i class="ti ti-bulb"></i> <?php _e('This function allows you to customize the color of the scrollbar to your liking', 'horse-tools'); ?></p>

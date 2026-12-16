@@ -4,7 +4,6 @@ function snowIt(flakes = 200) {
 	};
 	let hh = window.innerHeight;
 	let ww = window.innerWidth;
-	console.log(hh, ww);
 	let animatedEllipses = "";
 	if (!flakes || Number.isNaN(flakes * 1)){
 		flakes = 200;

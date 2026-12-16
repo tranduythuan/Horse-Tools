@@ -24,7 +24,10 @@ function horsetools_delete_search_auto_when_delete_post($post_id) {
     $file_path = $upload_dir['basedir'] . '/json/data-search.json';
     $existing_data = array();
     if (file_exists($file_path)) {
-        $existing_data = json_decode(file_get_contents($file_path), true);
+        $existing_data = json_decode((string) file_get_contents($file_path), true);
+        if (!is_array($existing_data)) {
+            $existing_data = array();
+        }
         foreach ($existing_data as $key => $item) {
             if ($item['ID'] == $post_id) {
                 unset($existing_data[$key]);
@@ -45,12 +48,18 @@ function horsetools_add_search_auto_whenpublish($post_id ) {
 		if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) return;
 		
 		// Kiểm tra xem main-search-posttype có tồn tại và có dữ liệu hay không
-		if (!isset($horsetools_search_options['main-search-posttype']) || !is_array($horsetools_search_options['main-search-posttype']) || empty($horsetools_search_options['main-search-posttype'])) {
-			return; 
+		if ( ! isset( $horsetools_search_options['main-search-posttype'] ) || ! is_array( $horsetools_search_options['main-search-posttype'] ) || empty( $horsetools_search_options['main-search-posttype'] ) ) {
+			return;
+		}
+		$allowed_post_types = array_values( array_filter( array_map( function ( $v ) {
+			return is_scalar( $v ) ? (string) $v : '';
+		}, $horsetools_search_options['main-search-posttype'] ), 'strlen' ) );
+		if ( empty( $allowed_post_types ) ) {
+			return;
 		}
 
 		// Tránh xử lý cho các bài viết không phải là sản phẩm
-		if (!in_array(get_post_type($post_id), $horsetools_search_options['main-search-posttype'])) {
+		if ( ! in_array( get_post_type( $post_id ), $allowed_post_types, true ) ) {
 			return;
 		}
 		
@@ -72,10 +81,9 @@ function horsetools_add_search_auto_whenpublish($post_id ) {
             return;
         }
         $type = get_post_type($post->ID);
-        if (isset($horsetools_search_options['main-search-posttype'])) {
-            if(count($horsetools_search_options['main-search-posttype'])>0){
-                $allowed_post_types = $horsetools_search_options['main-search-posttype'];
-                if (in_array($type, $allowed_post_types)) {
+        if ( ! empty( $allowed_post_types ) ) {
+            if ( count( $allowed_post_types ) > 0 ) {
+                if ( in_array( $type, $allowed_post_types, true ) ) {
                     $filed = array(
                     'ID',
                     'title',
@@ -103,22 +111,24 @@ function horsetools_add_search_auto_whenpublish($post_id ) {
                                 if ($type === 'product') {
 									if (function_exists('wc_get_product')) {
 										$product = wc_get_product($post->ID);
-										if ($product->is_type('variable')) {
-											$prices = [];
-											$available_variations = $product->get_available_variations();
-											foreach ($available_variations as $variation) {
-												$variation_obj = new WC_Product_Variation($variation['variation_id']);
-												$prices[] = $variation_obj->get_price();
-											}
-											if (!empty($prices)) {
-												$min_price = min($prices);
-												$max_price = max($prices);
-												$item[$field] = wc_price($min_price) . ' – ' . wc_price($max_price);
+										if ($product && is_object($product)) {
+											if ($product->is_type('variable')) {
+												$prices = [];
+												$available_variations = $product->get_available_variations();
+												foreach ($available_variations as $variation) {
+													$variation_obj = new WC_Product_Variation($variation['variation_id']);
+													$prices[] = $variation_obj->get_price();
+												}
+												if (!empty($prices)) {
+													$min_price = min($prices);
+													$max_price = max($prices);
+													$item[$field] = wc_price($min_price) . ' – ' . wc_price($max_price);
+												} else {
+													$item[$field] = wc_price($product->get_price());
+												}
 											} else {
 												$item[$field] = wc_price($product->get_price());
 											}
-										} else {
-											$item[$field] = wc_price($product->get_price());
 										}
 									}
 								}
@@ -154,7 +164,10 @@ function horsetools_add_search_auto_whenpublish($post_id ) {
                     $file_path = $json_dir . '/data-search.json';
                     $existing_data = array();
                     if (file_exists($file_path)) {
-                        $existing_data = json_decode(file_get_contents($file_path), true);
+                        $existing_data = json_decode((string) file_get_contents($file_path), true);
+                        if (!is_array($existing_data)) {
+                            $existing_data = array();
+                        }
                     }
                     $merged_data = horsetools_merged_array($existing_data,$newitem);
                     file_put_contents($file_path, json_encode($merged_data));
@@ -165,18 +178,34 @@ function horsetools_add_search_auto_whenpublish($post_id ) {
 add_action('wp_insert_post', 'horsetools_add_search_auto_whenpublish');
 // lay name tu custom post type
 function horsetools_post_type_name($post_type_slug) {
-    $post_type_object = get_post_type_object($post_type_slug);
+    if ( ! is_scalar( $post_type_slug ) || '' === (string) $post_type_slug ) {
+        return '';
+    }
+    $post_type_object = get_post_type_object( (string) $post_type_slug );
     if ($post_type_object) {
-        $post_type_name = $post_type_object->labels->singular_name;
-        return $post_type_name; 
-    } 
+        if (isset($post_type_object->labels->singular_name) && '' !== (string) $post_type_object->labels->singular_name) {
+            return $post_type_object->labels->singular_name;
+        }
+        if (isset($post_type_object->labels->name) && '' !== (string) $post_type_object->labels->name) {
+            return $post_type_object->labels->name;
+        }
+        if (isset($post_type_object->name)) {
+            return $post_type_object->name;
+        }
+    }
+    return '';
 }
 // tao mang json
 function horsetools_search($page = 1, $posts_per_page = 2000) {
     global $horsetools_search_options;
-    if (isset($horsetools_search_options['main-search-posttype'])) {
+    $post_types = array();
+    if (isset($horsetools_search_options['main-search-posttype']) && is_array($horsetools_search_options['main-search-posttype'])) {
         if(count($horsetools_search_options['main-search-posttype'])>0){
             foreach ($horsetools_search_options['main-search-posttype'] as $key => $type) {
+                if ( ! is_scalar( $type ) || '' === (string) $type ) {
+                    continue;
+                }
+                $type = (string) $type;
                 $post_types[$type] = array(
                         'type' => $type,
                         'fields' => array(
@@ -191,6 +220,9 @@ function horsetools_search($page = 1, $posts_per_page = 2000) {
             }
         }  
     } 
+    if (empty($post_types)) {
+        return array();
+    }
     $args = array(
         'numberposts' => $posts_per_page,
         'offset'      => ($page - 1) * $posts_per_page,
@@ -228,22 +260,24 @@ function horsetools_search($page = 1, $posts_per_page = 2000) {
                         if ($type === 'product') {
 							if (function_exists('wc_get_product')) {
 								$product = wc_get_product($post->ID);
-								if ($product->is_type('variable')) {
-									$prices = [];
-									$available_variations = $product->get_available_variations();
-									foreach ($available_variations as $variation) {
-										$variation_obj = new WC_Product_Variation($variation['variation_id']);
-										$prices[] = $variation_obj->get_price();
-									}
-									if (!empty($prices)) {
-										$min_price = min($prices);
-										$max_price = max($prices);
-										$item[$field] = wc_price($min_price) . ' – ' . wc_price($max_price);
+								if ($product && is_object($product)) {
+									if ($product->is_type('variable')) {
+										$prices = [];
+										$available_variations = $product->get_available_variations();
+										foreach ($available_variations as $variation) {
+											$variation_obj = new WC_Product_Variation($variation['variation_id']);
+											$prices[] = $variation_obj->get_price();
+										}
+										if (!empty($prices)) {
+											$min_price = min($prices);
+											$max_price = max($prices);
+											$item[$field] = wc_price($min_price) . ' – ' . wc_price($max_price);
+										} else {
+											$item[$field] = wc_price($product->get_price());
+										}
 									} else {
 										$item[$field] = wc_price($product->get_price());
 									}
-								} else {
-									$item[$field] = wc_price($product->get_price());
 								}
 							}
 						}
@@ -277,57 +311,70 @@ function horsetools_search($page = 1, $posts_per_page = 2000) {
 // ajax tao file json 
 function horsetools_json_file_callback(){
 	global $horsetools_search_options;
-    check_ajax_referer('horsetools_search_get', 'security');
 	if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
+        wp_send_json_error(array('message' => __('Insufficient permissions', 'horse-tools')), 403);
     }
-    $page = isset($_POST['page']) ? absint(wp_unslash($_POST['page'])) : 1;
+    if (false === check_ajax_referer('horsetools_search_get', 'security', false)) {
+        wp_send_json_error(array('message' => __('Security check failed', 'horse-tools')), 403);
+    }
+    $page = ( isset($_POST['page']) && is_scalar($_POST['page']) ) ? max(1, intval(wp_unslash($_POST['page']))) : 1;
     $data =  horsetools_search($page);
     if (empty($data)) {
-        echo json_encode(array('page' => -1));
+        echo wp_json_encode(array('page' => -1));
         wp_die();
     }
     $upload_dir = wp_upload_dir();
     $json_dir = $upload_dir['basedir'] . '/json';
     if (!is_dir($json_dir)) {
-        mkdir($json_dir);
+        wp_mkdir_p($json_dir);
         horsetools_search_protect_json_dir($json_dir);
     }
     $file_path = $json_dir . '/data-search.json';
     $existing_data = array();
     if (file_exists($file_path)) {
-        $existing_data = json_decode(file_get_contents($file_path), true);
+        $existing_data = json_decode((string) file_get_contents($file_path), true);
+        if (!is_array($existing_data)) {
+            $existing_data = array();
+        }
     }
     // Xóa các custom post type không tồn tại trong main-search-posttype
-    if (isset($horsetools_search_options['main-search-posttype']) && count($horsetools_search_options['main-search-posttype']) > 0) {
-        $allowed_post_types = $horsetools_search_options['main-search-posttype'];
-        foreach ($existing_data as $key => $item) {
-            if (!in_array($item['type'], $allowed_post_types)) {
-                unset($existing_data[$key]);
+    if (isset($horsetools_search_options['main-search-posttype']) && is_array($horsetools_search_options['main-search-posttype']) && count($horsetools_search_options['main-search-posttype']) > 0) {
+        $allowed_post_types = array_values( array_filter( array_map( function ( $v ) {
+            return is_scalar( $v ) ? (string) $v : '';
+        }, $horsetools_search_options['main-search-posttype'] ), 'strlen' ) );
+        if ( ! empty( $allowed_post_types ) ) {
+            foreach ($existing_data as $key => $item) {
+                if (!isset($item['type']) || !in_array($item['type'], $allowed_post_types, true)) {
+                    unset($existing_data[$key]);
+                }
             }
+            $existing_data = array_values($existing_data);
         }
-        $existing_data = array_values($existing_data);
     }
     $merged_data = horsetools_merged_array($existing_data, $data);
-    file_put_contents($file_path, json_encode($merged_data));
+    file_put_contents($file_path, wp_json_encode($merged_data));
     $count = count($merged_data);
-    echo json_encode(array('page' =>$page+1,'count'=>$count));   
+    echo wp_json_encode(array('page' =>$page+1,'count'=>$count));   
     wp_die();
 }
 add_action('wp_ajax_horsetools_json_get', 'horsetools_json_file_callback');
 // ajax xoa thư mục json
 function horsetools_delete_json_folder_callback() {
-    check_ajax_referer('horsetools_search_del', 'security');
     if (!current_user_can('manage_options')){
-        wp_die(__('Insufficient permissions', 'horse-tools'));
+        wp_send_json_error(array('message' => __('Insufficient permissions', 'horse-tools')), 403);
+    }
+    if (false === check_ajax_referer('horsetools_search_del', 'security', false)) {
+        wp_send_json_error(array('message' => __('Security check failed', 'horse-tools')), 403);
     }
     $upload_dir = wp_upload_dir();
     $json_dir = $upload_dir['basedir'] . '/json';
     if (is_dir($json_dir)) {
         $files = glob("$json_dir/*");
-        foreach ($files as $file) {
-            if (is_file($file)) {
-                unlink($file);
+        if (is_array($files)) {
+            foreach ($files as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
             }
         }
         rmdir($json_dir);
@@ -360,52 +407,62 @@ function horsetools_search_url(){
     if (file_exists($json_file)) {
         $absolute_url = $upload_dir['baseurl'] . '/json/data-search.json';
         $relative_url = wp_make_link_relative($absolute_url);
-        $random_version = rand(1000, 9999);
-        return $relative_url . '?ver=' . $random_version;
+        $ver = filemtime($json_file);
+        return $relative_url . '?ver=' . ( $ver ? $ver : HORSETOOLS_VERSION );
     }
     return null;
 }
 // dua vao website
 function horsetools_search_footer(){ 
 	global $horsetools_search_options;
-	$limit = !empty($horsetools_search_options['main-search-c1']) ? absint($horsetools_search_options['main-search-c1']) : 10;
-	if (isset($horsetools_search_options['main-search-posttype'])) {
-		$main_search_post_types = $horsetools_search_options['main-search-posttype'];
-		if (in_array('product', $main_search_post_types)) {
-			unset($main_search_post_types[array_search('product', $main_search_post_types)]);
-			array_unshift($main_search_post_types, 'product');
+	$limit = ( ! empty( $horsetools_search_options['main-search-c1'] ) && is_scalar( $horsetools_search_options['main-search-c1'] ) ) ? absint( $horsetools_search_options['main-search-c1'] ) : 10;
+	$main_search_post_types = array();
+	if ( isset( $horsetools_search_options['main-search-posttype'] ) && is_array( $horsetools_search_options['main-search-posttype'] ) ) {
+		foreach ( $horsetools_search_options['main-search-posttype'] as $pt_item ) {
+			if ( is_scalar( $pt_item ) && '' !== (string) $pt_item ) {
+				$main_search_post_types[] = (string) $pt_item;
+			}
 		}
-		$data_types = implode(',', $main_search_post_types);
-		$data_labels = [];
-		foreach ($main_search_post_types as $id) {
-			$data_labels[] = horsetools_post_type_name($id);
+	}
+	if ( ! empty( $main_search_post_types ) ) {
+		if ( in_array( 'product', $main_search_post_types, true ) ) {
+			$prod_idx = array_search( 'product', $main_search_post_types, true );
+			if ( false !== $prod_idx ) {
+				unset( $main_search_post_types[ $prod_idx ] );
+			}
+			array_unshift( $main_search_post_types, 'product' );
 		}
-		$data_labels_str = implode(',', $data_labels);
+		$data_types = implode( ',', $main_search_post_types );
+		$data_labels = array();
+		foreach ( $main_search_post_types as $id ) {
+			$data_labels[] = horsetools_post_type_name( $id );
+		}
+		$data_labels_str = implode( ',', $data_labels );
 	} else {
 		$data_types = '';
 		$data_labels_str = '';
 	}
 	?>
 		<div class="ht-sbox ht-smodal" id="ht-sbox" style="display:none">
-			<form class="ht-sform" action="<?php bloginfo('url'); ?>">
+			<form class="ht-sform" action="<?php echo esc_url( home_url( '/' ) ); ?>">
 			<?php 
-            if (isset($horsetools_search_options['main-search-posttype']) && in_array('product', $horsetools_search_options['main-search-posttype'])) {
+            if ( in_array( 'product', $main_search_post_types, true ) ) {
 				echo '<input type="hidden" name="post_type" value="product">';
 			}
 			?>
-			<input type="text" id="ht-sinput" placeholder="<?php _e('Enter keywords to search', 'horse-tools'); ?>" name="s" value="" maxlength="50" required="required">
-			<button title="<?php _e('Search', 'horse-tools'); ?>" id="ht-ssumit" type="submit">
+			<input type="text" id="ht-sinput" placeholder="<?php esc_attr_e('Enter keywords to search', 'horse-tools'); ?>" name="s" value="" maxlength="50" required="required">
+			<button title="<?php esc_attr_e('Search', 'horse-tools'); ?>" id="ht-ssumit" type="submit">
 			<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 42 42"><path fill="currentColor" d="M1 17.838c0 8.747 7.131 15.827 15.94 15.827c8.796 0 15.938-7.08 15.938-15.827S25.736 2 16.94 2C8.131 2 1 9.091 1 17.838zm5.051 0c0-5.979 4.868-10.817 10.89-10.817c6.01 0 10.888 4.839 10.888 10.817c0 5.979-4.878 10.818-10.888 10.818c-6.022 0-10.89-4.84-10.89-10.818zm22.111 14.523l6.855 7.809c1.104 1.102 1.816 1.111 2.938 0l2.201-2.181c1.082-1.081 1.149-1.778 0-2.921l-7.896-6.775l-4.098 4.068z"/></svg>
 			</button>
 			</form>
 			<div class="ht-sbox-main">
 				<div id="ht-staxo"></div>
-				<ul id="ht-show" data-types="<?php echo esc_attr($data_types); ?>" data-labels="<?php echo esc_attr($data_labels_str); ?>" data-json="<?php echo base64_encode(horsetools_search_url()); ?>" data-full="<?php echo $limit; ?>" data-none="<?php _e("No results found", "horse-tools"); ?>"></ul>
+				<ul id="ht-show" data-types="<?php echo esc_attr($data_types); ?>" data-labels="<?php echo esc_attr($data_labels_str); ?>" data-json="<?php echo esc_attr(base64_encode((string) horsetools_search_url())); ?>" data-full="<?php echo esc_attr($limit); ?>" data-none="<?php esc_attr_e("No results found", "horse-tools"); ?>"></ul>
 			</div>
 		</div>
 	<?php
-	$color = !empty($horsetools_search_options['main-search-c2']) ? '<style>:root{--htsearch:'. horsetools_css_color($horsetools_search_options['main-search-c2']) .';}</style>' : NULL;
-	$dark = isset($horsetools_search_options['main-search-s1']) && $horsetools_search_options['main-search-s1'] == 'Dark' ? '<style>:root {--htsearchbg:#121212;--htsearchbor:#2d2d2d;--htsearchspan:#191919;--htsearchsp:#3f3f3f63;--htsearchimg:#333333;--htsearchbl:#1c1c1cf2;--htsearchcolor:#fff;}</style>' : NULL;
+	$color = ( ! empty( $horsetools_search_options['main-search-c2'] ) && is_scalar( $horsetools_search_options['main-search-c2'] ) ) ? '<style>:root{--htsearch:' . horsetools_css_color( $horsetools_search_options['main-search-c2'] ) . ';}</style>' : null;
+	$dark  = ( isset( $horsetools_search_options['main-search-s1'] ) && is_scalar( $horsetools_search_options['main-search-s1'] ) && 'Dark' === (string) $horsetools_search_options['main-search-s1'] ) ? '<style>:root {--htsearchbg:#121212;--htsearchbor:#2d2d2d;--htsearchspan:#191919;--htsearchsp:#3f3f3f63;--htsearchimg:#333333;--htsearchbl:#1c1c1cf2;--htsearchcolor:#fff;}</style>' : null;
 	echo $color . $dark;	
 }
 add_action('wp_footer', 'horsetools_search_footer');
